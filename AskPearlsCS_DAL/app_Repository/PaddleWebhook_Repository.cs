@@ -21,13 +21,22 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
         return attempt > 5 ? null : new(row.UsubscriptionBillingWebhookEventId, attempt, row.WebhookEventPayload ?? "");
     }
     private Task<AskpearlsPortalUserSubscriptionBillingWebhookEventList?> Lease(PaddleWebhookWork work, CancellationToken ct) => Events.SingleOrDefaultAsync(x => x.UsubscriptionBillingWebhookEventId == work.Id && x.ProcessingAttempts == work.Attempt && x.ProcessingStatusCode == "processing" && x.ProcessingLeaseUntilUtc > DateTime.UtcNow, ct);
-    public async Task CompleteAsync(PaddleWebhookWork work, PaddleSubscriptionSnapshot? s, CancellationToken ct)
+    public async Task CompleteAsync(PaddleWebhookWork work, PaddleSubscriptionSnapshot? s, PaddlePaidTransaction? payment, CancellationToken ct)
     {
         db.ChangeTracker.Clear();
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var e = await Lease(work, ct); if (e == null) return;
         if (s != null)
         {
+            if (payment != null)
+            {
+                var c0 = await db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>().SingleAsync(x => x.AccountType == "portal" && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" && x.BillingCheckoutTokenId == payment.Checkout, ct);
+                if (c0.ProviderTransactionTokenId != payment.Id || c0.ProviderPriceId != payment.Price || c0.CurrencyCode != payment.Currency || c0.ExpectedAmountMinor != payment.UnitAmount || s.Id != payment.Subscription || s.Customer != payment.Customer || s.Price != payment.Price || s.Checkout != payment.Checkout) throw new InvalidOperationException("Payment mapping mismatch.");
+                if (c0.BillingCheckoutStatusCode != "pending" && c0.BillingCheckoutStatusCode != "completed") throw new InvalidOperationException("Checkout not attached.");
+                c0.ProviderCustomerTokenId = payment.Customer; c0.ProviderSubscriptionTokenId = payment.Subscription; c0.BillingCheckoutStatusCode = "completed"; c0.CompletedUtc = DateTime.UtcNow; c0.UpdatedDate = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+                e.ProviderTransactionTokenId = payment.Id;
+            }
             var providers = db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>();
             var p = await providers.SingleOrDefaultAsync(x => x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" && x.ProviderSubscriptionTokenId == s.Id, ct);
             if (p == null || p.LastEventTokenId == null || p.LastEventTokenId == "0" || p.LastEventUtc == null || p.LastEventUtc <= s.Updated)
@@ -42,6 +51,18 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                     providers.Add(p); c.SubscriptionTokenId = p.SubscriptionTokenId;
                 }
                 p.BillingProviderSubscriptionStatusCode = s.Status; p.CurrentPeriodStartUtc = s.Start; p.CurrentPeriodEndUtc = s.End; p.NextBilledUtc = s.Next; p.ScheduledChangeAction = s.ScheduledAction; p.ScheduledChangeUtc = s.ScheduledAt; p.CancelAtPeriodEnd = s.ScheduledAction == "cancel"; p.LastEventTokenId = e.ProviderEventTokenId; p.LastEventUtc = s.Updated; p.ProviderPayload = s.Payload; p.UpdatedUtc = DateTime.UtcNow;
+                var plan = await db.Set<AskpearlsPortalApplicationSubscriptionPlanList>().SingleAsync(x => x.AccountType == "portal" && x.SubscriptionPlanTokenId == p.SubscriptionPlanTokenId && x.IsActive == true && x.IsVisible == true, ct);
+                var local = await db.Set<AskpearlsPortalUserSubscriptionList>().SingleOrDefaultAsync(x => x.AccountType == "portal" && x.OwnerUserTokenId == p.OwnerUserTokenId && x.SubscriptionTokenId == p.SubscriptionTokenId, ct);
+                if (local == null)
+                {
+                    local = new() { RowViewTokenId = Guid.NewGuid(), RowDataTokenId = Guid.NewGuid().ToString("N"), AccountType = "portal", OwnerUserTokenId = p.OwnerUserTokenId, SubscriptionTokenId = p.SubscriptionTokenId, SubscriptionType = "account", SubscriptionCreatedAtUtc = DateTime.UtcNow.ToString("O"), IsActive = true, IsVisible = true, UploadDate = DateTime.UtcNow };
+                    db.Set<AskpearlsPortalUserSubscriptionList>().Add(local);
+                }
+                local.SubscriptionCode = plan.SubscriptionPlanCode; local.SubscriptionPlan = plan.SubscriptionPlanName;
+                local.SubscriptionStatus = s.Status == "active" && s.End > DateTimeOffset.UtcNow ? "active" : s.Status == "active" ? "inactive" : s.Status;
+                local.SubscriptionCurrentPeriodStartUtc = s.Start?.UtcDateTime.ToString("O") ?? "0";
+                local.SubscriptionCurrentPeriodEndUtc = s.End?.UtcDateTime.ToString("O") ?? "0";
+                local.SubscriptionBillingInterval = p.BillingPeriodCode; local.SubscriptionCancelAtPeriodEnd = s.ScheduledAction == "cancel" ? "1" : "0"; local.SubscriptionUpdatedAtUtc = DateTime.UtcNow.ToString("O");
                 e.OwnerUserTokenId = p.OwnerUserTokenId; e.ProviderSubscriptionTokenId = s.Id; e.ProviderCustomerTokenId = s.Customer;
             }
         }

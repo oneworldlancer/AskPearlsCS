@@ -17,6 +17,7 @@ using Microsoft.IdentityModel.Tokens;
 
 using AskPearlsCS_DOMAIN.app_Service;
 using AskPearlsCS_BLL.app_Service;
+using AskPearlsCS_API.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -93,12 +94,17 @@ builder.Services.Configure<AskPearlsCS_DOMAIN.app_ContractsManager.PaddleOptions
 builder.Services.AddScoped<IPaddle_Repository, Paddle_Repository>();
 builder.Services.AddHttpClient<AskPearlsCS_BLL.app_Service.Paddle_Service>(client => client.Timeout = TimeSpan.FromSeconds(20));
 
-builder.Services.AddScoped<    IPaddleWebhook_Repository,    PaddleWebhook_Repository>();
+builder.Services.AddScoped<IPaddleWebhook_Repository, PaddleWebhook_Repository>();
 
-builder.Services.AddHttpClient<    PaddleWebhook_Service>(        client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<PaddleWebhook_Service>(client => client.Timeout = TimeSpan.FromSeconds(30));
 
-builder.Services.AddHostedService<    AskPearlsCS_API.Workers.PaddleWebhookBackgroundWorker>();
+builder.Services.AddHostedService<PaddleWebhookBackgroundWorker>();
 
+builder.Services.AddScoped<IPaddleWebhook_Repository, PaddleWebhook_Repository>();
+
+builder.Services.AddHttpClient<PaddleWebhook_Service>(c => c.Timeout = TimeSpan.FromSeconds(30));
+
+builder.Services.AddHostedService<PaddleWebhookBackgroundWorker>();
 
 
 // Application database
