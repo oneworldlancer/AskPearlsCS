@@ -201,6 +201,16 @@ builder.Services.AddCors(options =>
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
+
+/////////////////////////////////////////////////////
+
+var webhookSecret = builder.Configuration["Paddle:WebhookSecret"];
+
+Console.WriteLine($"Secret length: {webhookSecret?.Length}");
+
+Console.WriteLine($"Matches V2 secret: {webhookSecret?.EndsWith("vrRu", StringComparison.Ordinal)}");
+
+/////////////////////////////////////////////
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
