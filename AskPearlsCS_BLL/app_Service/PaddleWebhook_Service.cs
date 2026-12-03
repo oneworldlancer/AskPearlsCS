@@ -23,7 +23,26 @@ public sealed class PaddleWebhook_Service(IPaddleWebhook_Repository repository, 
         try
         {
             using var evt = JsonDocument.Parse(work.Payload);
-            var type = Str(evt.RootElement,"event_type") ?? "";
+
+            // Ignore Paddle simulation events.
+            // They must never activate customer subscriptions
+            // or create actual payment records.
+
+            var eventId = Str(evt.RootElement, "event_id");
+
+            if (eventId?.StartsWith(
+                "ntfsimevt_",
+                StringComparison.Ordinal) == true)
+            {
+                await repository.CompleteAsync(
+                    work, null, null, ct);
+
+                return true;
+            }
+
+            var type = Str(evt.RootElement, "event_type") ?? "";
+
+
             var data = Obj(evt.RootElement,"data");
             var id = type.StartsWith("subscription.", StringComparison.Ordinal) ? Str(data,"id") : null;
             PaddlePaidTransaction? payment = null;
