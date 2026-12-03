@@ -72,7 +72,7 @@ builder.Services.AddScoped<IAnalytics_Service, Analytics_Service>();
 
 
 
-builder.Services.AddScoped<AskPearlsCS_DAL.app_Repository.IBilling_Repository, AskPearlsCS_DAL.app_Repository.Billing_Repository>();
+builder.Services.AddScoped<IBilling_Repository, Billing_Repository>();
 builder.Services.AddScoped<AskPearlsCS_BLL.app_Service.IBilling_Service, AskPearlsCS_BLL.app_Service.Billing_Service>();
 
 // ========================================
@@ -92,7 +92,7 @@ builder.Services.AddScoped<ICurrentUserContext_Service, CurrentUserContext_Servi
 
 builder.Services.Configure<AskPearlsCS_DOMAIN.app_ContractsManager.PaddleOptions>(builder.Configuration.GetSection("Paddle"));
 builder.Services.AddScoped<IPaddle_Repository, Paddle_Repository>();
-builder.Services.AddHttpClient<AskPearlsCS_BLL.app_Service.Paddle_Service>(client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient< Paddle_Service>(client => client.Timeout = TimeSpan.FromSeconds(20));
 
 builder.Services.AddScoped<IPaddleWebhook_Repository, PaddleWebhook_Repository>();
 
@@ -101,6 +101,13 @@ builder.Services.AddHttpClient<PaddleWebhook_Service>(client => client.Timeout =
 builder.Services.AddHostedService<PaddleWebhookBackgroundWorker>();
 
 
+
+builder.Services.AddScoped<   BillingCustomer_Repository>();
+builder.Services.AddHttpClient<   BillingManagement_Service>(        client =>
+
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+        });
 
 
 builder.Services.AddScoped<DatabaseStartupProbe>();
