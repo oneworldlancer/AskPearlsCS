@@ -1,3 +1,4 @@
+
 using System.Text.Json;
 
 using AskPearlsCS_BLL.app_Service;
@@ -12,7 +13,8 @@ namespace AskPearlsCS_API.Controllers;
 [Route("api/webhooks/paddle")]
 public sealed class PaddleWebhookController(
     Paddle_Service paddle,
-    ILogger<PaddleWebhookController> logger) : ControllerBase
+    ILogger<PaddleWebhookController> logger,
+    IHostApplicationLifetime applicationLifetime) : ControllerBase
 {
     [HttpPost]
     [RequestSizeLimit(1048576)]
@@ -36,12 +38,24 @@ public sealed class PaddleWebhookController(
             return Unauthorized();
         }
 
+        // Independent, bounded database storage timeout.
+        // Do not cancel verified event storage simply
+        // because the HTTP client disconnects.
+
+        using var storageCts =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                applicationLifetime.ApplicationStopping);
+
+        storageCts.CancelAfter(TimeSpan.FromSeconds(30));
+
         try
         {
             logger.LogInformation(
                 "Paddle webhook signature accepted. Processing event.");
 
-            await paddle.ReceiveAsync(body, ct);
+            await paddle.ReceiveAsync(
+                body,
+                storageCts.Token);
 
             logger.LogInformation(
                 "Paddle webhook event stored successfully.");
@@ -56,8 +70,16 @@ public sealed class PaddleWebhookController(
 
             return BadRequest();
         }
+        catch (OperationCanceledException ex)
+        {
+            logger.LogError(
+                ex,
+                "Paddle webhook storage canceled or timed out.");
+
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable);
+        }
         catch (Exception ex)
-            when (ex is not OperationCanceledException)
         {
             logger.LogError(
                 ex,

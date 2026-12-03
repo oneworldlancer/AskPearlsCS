@@ -100,18 +100,18 @@ builder.Services.AddHttpClient<PaddleWebhook_Service>(client => client.Timeout =
 
 builder.Services.AddHostedService<PaddleWebhookBackgroundWorker>();
 
-builder.Services.AddScoped<IPaddleWebhook_Repository, PaddleWebhook_Repository>();
 
-builder.Services.AddHttpClient<PaddleWebhook_Service>(c => c.Timeout = TimeSpan.FromSeconds(30));
 
-builder.Services.AddHostedService<PaddleWebhookBackgroundWorker>();
 
+builder.Services.AddScoped<DatabaseStartupProbe>();
 
 // Application database
 builder.Services.AddDbContext<DBContextModel>(options =>
 {
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("ASKPEARLSDB"));
+        builder.Configuration.GetConnectionString("ASKPEARLSDB")
+            ?? throw new InvalidOperationException("ConnectionStrings:ASKPEARLSDB is missing."),
+        sql => sql.CommandTimeout(30));
 });
 
 // Google authentication uses the API's cookie flow.
@@ -204,14 +204,15 @@ builder.Services.AddOpenApi();
 
 /////////////////////////////////////////////////////
 
-var webhookSecret = builder.Configuration["Paddle:WebhookSecret"];
-
-Console.WriteLine($"Secret length: {webhookSecret?.Length}");
-
-Console.WriteLine($"Matches V2 secret: {webhookSecret?.EndsWith("vrRu", StringComparison.Ordinal)}");
-
-/////////////////////////////////////////////
 var app = builder.Build();
+
+// Complete EF model initialization before Kestrel accepts webhooks.
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<DatabaseStartupProbe>()
+        .WarmUpAsync(app.Lifetime.ApplicationStopping);
+}
+
 
 if (app.Environment.IsDevelopment())
 {
