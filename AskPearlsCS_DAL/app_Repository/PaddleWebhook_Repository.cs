@@ -59,7 +59,16 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                     db.Set<AskpearlsPortalUserSubscriptionList>().Add(local);
                 }
                 local.SubscriptionCode = plan.SubscriptionPlanCode; local.SubscriptionPlan = plan.SubscriptionPlanName;
-                local.SubscriptionStatus = s.Status == "active" && s.End > DateTimeOffset.UtcNow ? "active" : s.Status == "active" ? "inactive" : s.Status;
+                local.SubscriptionStatus =
+     s.Status == "active" && s.End > DateTimeOffset.UtcNow
+         ? "active"
+         : s.Status == "active"
+             ? "inactive"
+             : s.Status;
+
+                // Keep both subscription status fields synchronized.
+                local.ActiveStatus = local.SubscriptionStatus;
+
                 local.SubscriptionCurrentPeriodStartUtc = s.Start?.UtcDateTime.ToString("O") ?? "0";
                 local.SubscriptionCurrentPeriodEndUtc = s.End?.UtcDateTime.ToString("O") ?? "0";
                 local.SubscriptionBillingInterval = p.BillingPeriodCode; local.SubscriptionCancelAtPeriodEnd = s.ScheduledAction == "cancel" ? "1" : "0"; local.SubscriptionUpdatedAtUtc = DateTime.UtcNow.ToString("O");
