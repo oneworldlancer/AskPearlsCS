@@ -26,4 +26,16 @@ public sealed class SubscriptionUpgrade_Repository(DBContextModel db)
             orderby p.UsubscriptionPlanPriceId select p.SubscriptionPlanBillingProviderPriceTokenId).Take(2).ToListAsync(ct);
         return prices.Count == 1 ? new(r.ProviderSubscriptionTokenId,r.ProviderCustomerTokenId,r.SubscriptionPlanBillingProviderPriceTokenId,prices[0]) : null;
     }
+    public async Task<string> ReserveAsync(string owner, string target, Mapping expected, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+        var m = await FindAsync(owner,target,ct);
+        if(m != expected || m == null) throw new InvalidOperationException("Subscription changed; refresh preview.");
+        var rows=db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>();
+        if(await rows.AnyAsync(x=>x.AccountType=="portal" && x.PaymentProviderCode=="paddle" && x.PaymentEnvironment=="Sandbox" && x.ProviderSubscriptionTokenId==m.Subscription && x.BillingCheckoutStatusCode=="upgrade_pending",ct)) throw new InvalidOperationException("Upgrade awaiting reconciliation.");
+        var price=await db.Set<AskpearlsPortalApplicationSubscriptionPlanPriceList>().SingleAsync(x=>x.AccountType=="portal" && x.SubscriptionPlanBillingPaymentCode=="paddle" && x.SubscriptionPlanBillingPaymentEnvironment=="Sandbox" && x.SubscriptionPlanBillingProviderPriceTokenId==m.TargetPrice && x.IsActive==true && x.IsVisible==true && x.IsCheckoutEnabled==true,ct);
+        var key=Guid.NewGuid().ToString("D"); var now=DateTime.UtcNow;
+        rows.Add(new(){RowViewTokenId=Guid.NewGuid(),AccountType="portal",OwnerUserTokenId=owner,BillingCheckoutTokenId=key,ProviderSubscriptionTokenId=m.Subscription,ProviderCustomerTokenId=m.Customer,ProviderPriceId=m.TargetPrice,ProviderProductId=price.SubscriptionPlanBillingProviderProductTokenId,SubscriptionPlanTokenId=price.SubscriptionPlanTokenId,SubscriptionPlanProviderTokenId=price.SubscriptionPlanProviderTokenId,SubscriptionPlanPriceTokenId=price.SubscriptionPlanPriceTokenId,ExpectedAmountMinor=price.SubscriptionPlanPriceAmountMinor,CurrencyCode=price.CurrencyCode,BillingPeriodCode="month",PaymentProviderCode="paddle",PaymentEnvironment="Sandbox",BillingCheckoutStatusCode="upgrade_pending",CreatedUtc=now,CreatedDate=now,UpdatedDate=now,IsActive=true,IsVisible=true});
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return key;
+    }
 }

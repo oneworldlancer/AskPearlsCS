@@ -7,6 +7,18 @@ namespace AskPearlsCS_API.Controllers;
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 public sealed class SubscriptionUpgradeController(SubscriptionUpgrade_Service service,ICurrentUserContext_Service current):ControllerBase
 {
+    public sealed record Confirmation(string AmountMinor,string Currency);
+    [HttpPost("confirm/{target}")]
+    public async Task<IActionResult> Confirm(string target,[FromBody] Confirmation request,CancellationToken ct)
+    {
+        var owner=current.OwnerUserTokenID?.Trim(); if(string.IsNullOrWhiteSpace(owner)||owner=="0") return Unauthorized();
+        if(string.IsNullOrWhiteSpace(request.AmountMinor)||request.Currency!="USD") return BadRequest();
+        try {var result=await service.ConfirmAsync(owner,target,request.AmountMinor,request.Currency,ct); return result==null?Conflict(new {message="Preview changed or upgrade unavailable. Refresh before confirming."}):Accepted(result);}
+        catch(InvalidOperationException){return Conflict(new {message="Upgrade unavailable or awaiting reconciliation."});}
+        catch(HttpRequestException){return Problem(statusCode:502,title:"Provider outcome requires reconciliation. Do not retry.");}
+        catch(System.Text.Json.JsonException){return Problem(statusCode:502,title:"Provider outcome requires reconciliation.");}
+        catch(OperationCanceledException) when(!ct.IsCancellationRequested){return Problem(statusCode:504,title:"Provider outcome requires reconciliation. Do not retry.");}
+    }
     [HttpGet("preview/{target}")]
     public async Task<IActionResult> Preview(string target,CancellationToken ct)
     {

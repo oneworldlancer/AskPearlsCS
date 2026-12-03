@@ -21,8 +21,19 @@ async function previewUpgrade(root,plan){
   const d=await r.json();if(d.previewOnly!==true||d.targetPlan!==plan)throw Error('Invalid preview.');
   const f=(v,c)=>amount({totalMinor:v,currency:c});const a=d.summary||{},i=d.immediate||{},n=d.next||{},rec=d.recurring||{};
   const dialog=el('dialog',null,'ap-card ap-billing-card');dialog.style.cssText='max-width:min(520px,90vw);width:100%;color:inherit;background:var(--bs-body-bg,#12251e);border:1px solid #16866f;padding:24px;border-radius:16px;';
-  dialog.append(el('h3','Upgrade preview: '+plan),line('New charges',f(a.chargeMinor,a.currency)),line('Prorated credit',f(a.creditMinor,a.currency)),line('Net change ('+(a.action||'unknown')+')',f(a.amountMinor,a.currency)),line('Immediate transaction balance',f(i.balanceMinor,i.currency)),line('Tax',f(i.taxMinor,i.currency)),line('Next payment',f(n.grandTotalMinor,n.currency)),line('Recurring payment',f(rec.grandTotalMinor,rec.currency)),line('Next billing date',date(d.nextBilledAt)),el('p','Preview only. No payment or subscription change will be made.'));
-  dialog.append(btn('Close',()=>dialog.close()));dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();status.textContent='';
+  dialog.append(el('h3','Upgrade preview: '+plan),line('New charges',f(a.chargeMinor,a.currency)),line('Prorated credit',f(a.creditMinor,a.currency)),line('Net change ('+(a.action||'unknown')+')',f(a.amountMinor,a.currency)),line('Immediate transaction balance',f(i.balanceMinor,i.currency)),line('Tax',f(i.taxMinor,i.currency)),line('Next payment',f(n.grandTotalMinor,n.currency)),line('Recurring payment',f(rec.grandTotalMinor,rec.currency)),line('Next billing date',date(d.nextBilledAt)),el('p','Confirm to charge the saved payment method. Your plan changes after verified payment.'));
+  const confirm=btn('Confirm & Pay '+f(i.balanceMinor,i.currency),async()=>{
+   const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;
+   if(!token){status.textContent='Missing security token.';return;}
+   confirm.disabled=true;
+   try{
+    const response=await fetch('/Account/Api/subscription-upgrade/confirm/'+encodeURIComponent(plan),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',RequestVerificationToken:token},body:JSON.stringify({amountMinor:i.balanceMinor,currency:i.currency})});
+    if(response.status!==202)throw Error('Upgrade not confirmed ('+response.status+'). Refresh and contact support if pending; do not repeat payment.');
+    dialog.close();status.textContent='Upgrade submitted. Awaiting verified payment. Refresh shortly.';
+   }catch(e){dialog.close();status.textContent=e.message;}
+  });
+  confirm.disabled=!(a.action==='charge'&&i.currency==='USD'&&Number(i.balanceMinor)>0);
+  dialog.append(btn('Cancel',()=>dialog.close()),confirm);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();status.textContent='';
  }catch(e){status.textContent=e.message;}finally{root.dataset.upgradeBusy='0';}
 }
 

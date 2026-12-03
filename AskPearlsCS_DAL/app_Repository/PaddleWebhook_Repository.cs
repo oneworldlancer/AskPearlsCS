@@ -28,7 +28,8 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
         var e = await Lease(work, ct); if (e == null) return;
         if (s != null)
         {
-            if (payment != null)
+            var upgrade = payment != null ? await db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>().SingleOrDefaultAsync(x=>x.AccountType=="portal" && x.PaymentProviderCode=="paddle" && x.PaymentEnvironment=="Sandbox" && x.BillingCheckoutTokenId==payment.Checkout && (x.BillingCheckoutStatusCode=="upgrade_pending" || x.BillingCheckoutStatusCode=="upgrade_completed"),ct) : null;
+            if (payment != null && upgrade == null)
             {
                 var c0 = await db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>().SingleAsync(x => x.AccountType == "portal" && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" && x.BillingCheckoutTokenId == payment.Checkout, ct);
                 if (c0.ProviderTransactionTokenId != payment.Id || c0.ProviderPriceId != payment.Price || c0.CurrencyCode != payment.Currency || c0.ExpectedAmountMinor != payment.UnitAmount || s.Id != payment.Subscription || s.Customer != payment.Customer || s.Price != payment.Price || s.Checkout != payment.Checkout) throw new InvalidOperationException("Payment mapping mismatch.");
@@ -44,7 +45,15 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                 var checkouts = db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>();
                 var c = p == null ? await checkouts.SingleOrDefaultAsync(x => x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" && x.AccountType == "portal" && x.BillingCheckoutTokenId == s.Checkout && x.ProviderPriceId == s.Price && x.ProviderSubscriptionTokenId == s.Id && x.BillingCheckoutStatusCode == "completed", ct) : null;
                 if (p == null && (c == null || string.IsNullOrWhiteSpace(c.OwnerUserTokenId) || c.OwnerUserTokenId == "0" || c.ProviderCustomerTokenId != s.Customer)) throw new InvalidOperationException("Verified checkout mapping required.");
-                if (p != null && (p.ProviderCustomerTokenId != s.Customer || p.SubscriptionPlanBillingProviderPriceTokenId != s.Price)) throw new InvalidOperationException("Customer or price change requires reconciliation.");
+                if (p != null && p.ProviderCustomerTokenId != s.Customer) throw new InvalidOperationException("Customer mismatch.");
+                if (p != null && p.SubscriptionPlanBillingProviderPriceTokenId != s.Price)
+                {
+                    if(upgrade == null || payment == null || upgrade.BillingCheckoutStatusCode!="upgrade_pending" || upgrade.OwnerUserTokenId!=p.OwnerUserTokenId || upgrade.ProviderSubscriptionTokenId!=s.Id || upgrade.ProviderCustomerTokenId!=s.Customer || upgrade.ProviderPriceId!=s.Price || payment.Price!=s.Price || payment.Subscription!=s.Id || payment.Customer!=s.Customer || payment.Currency!=upgrade.CurrencyCode || payment.UnitAmount!=upgrade.ExpectedAmountMinor || s.Status!="active") throw new InvalidOperationException("Verified upgrade payment required.");
+                    var previous=await db.Set<AskpearlsPortalUserSubscriptionList>().SingleAsync(x=>x.AccountType=="portal" && x.OwnerUserTokenId==p.OwnerUserTokenId && x.SubscriptionTokenId==p.SubscriptionTokenId,ct);
+                    previous.SubscriptionStatus="superseded"; previous.ActiveStatus="superseded"; previous.SubscriptionCurrentPeriodEndUtc=s.Updated.UtcDateTime.ToString("O"); previous.SubscriptionUpdatedAtUtc=DateTime.UtcNow.ToString("O");
+                    p.SubscriptionTokenId=Guid.NewGuid().ToString("N"); p.SubscriptionPlanTokenId=upgrade.SubscriptionPlanTokenId; p.SubscriptionPlanProviderTokenId=upgrade.SubscriptionPlanProviderTokenId; p.SubscriptionPlanBillingProviderPriceTokenId=s.Price; p.SubscriptionPlanBillingProviderProductTokenId=upgrade.ProviderProductId;
+                    upgrade.SubscriptionTokenId=p.SubscriptionTokenId; upgrade.ProviderTransactionTokenId=payment.Id; upgrade.BillingCheckoutStatusCode="upgrade_completed"; upgrade.CompletedUtc=DateTime.UtcNow; upgrade.UpdatedDate=DateTime.UtcNow; e.ProviderTransactionTokenId=payment.Id;
+                }
                 if (p == null)
                 {
                     p = new() { RowViewTokenId = Guid.NewGuid(), AccountType = "portal", OwnerUserTokenId = c!.OwnerUserTokenId, SubscriptionTokenId = Guid.NewGuid().ToString("N"), SubscriptionPlanTokenId = c.SubscriptionPlanTokenId, SubscriptionPlanProviderTokenId = c.SubscriptionPlanProviderTokenId, PaymentProviderCode = "paddle", PaymentEnvironment = "Sandbox", ProviderSubscriptionTokenId = s.Id, ProviderCustomerTokenId = s.Customer, SubscriptionPlanBillingProviderPriceTokenId = s.Price, SubscriptionPlanBillingProviderProductTokenId = c.ProviderProductId, CurrencyCode = c.CurrencyCode, BillingPeriodCode = c.BillingPeriodCode, CreatedUtc = DateTime.UtcNow, IsActive = true, IsVisible = true };

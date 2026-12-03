@@ -19,7 +19,9 @@ public sealed class SubscriptionUpgrade_Service(SubscriptionUpgrade_Repository r
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
         return doc.RootElement.GetProperty("data").Clone();
     }
-    public async Task<object?> PreviewAsync(string owner,string target,CancellationToken ct)
+    public Task<object?> PreviewAsync(string owner,string target,CancellationToken ct) => RunAsync(owner,target,null,null,ct);
+    public Task<object?> ConfirmAsync(string owner,string target,string amount,string currency,CancellationToken ct) => RunAsync(owner,target,amount,currency,ct);
+    private async Task<object?> RunAsync(string owner,string target,string? approved,string? currency,CancellationToken ct)
     {
         if (!options.Value.Enabled || options.Value.Environment != "Sandbox" || string.IsNullOrWhiteSpace(options.Value.ApiKey) || target is not ("professional" or "premium")) return null;
         var m = await repository.FindAsync(owner,target,ct);
@@ -44,6 +46,19 @@ public sealed class SubscriptionUpgrade_Service(SubscriptionUpgrade_Repository r
         var charge=Obj(summary,"charge");
         var immediate=Obj(preview,"immediate_transaction");
         var next=Obj(preview,"next_transaction");
+        if(approved != null)
+        {
+            var totals=Obj(Obj(immediate,"details"),"totals");
+            var balance=Str(totals,"balance"); var cur=Str(totals,"currency_code") ?? Str(preview,"currency_code");
+            if(!long.TryParse(balance,out var due) || due<=0 || !long.TryParse(approved,out var cap) || cap<=0 || due>cap || cur!=currency || Str(result,"action")!="charge") return null;
+            var key=await repository.ReserveAsync(owner,target,m,ct);
+            var custom=new Dictionary<string,object?>();
+            var old=Obj(s,"custom_data"); if(old.ValueKind==JsonValueKind.Object) foreach(var field in old.EnumerateObject()) custom[field.Name]=field.Value.Clone();
+            custom["askpearls_upgrade_id"]=key; custom["askpearls_upgrade_price"]=m.TargetPrice;
+            // Never retry this mutation automatically. Ambiguous failures leave the durable reservation pending.
+            await Send(HttpMethod.Patch,path,new {items=new[]{new {price_id=m.TargetPrice,quantity=1}},proration_billing_mode="prorated_immediately",on_payment_failure="prevent_change",custom_data=custom},ct);
+            return new {status="pending_verification",targetPlan=target};
+        }
         return new {targetPlan=target,immediate=Totals(Obj(immediate,"details")),next=Totals(Obj(next,"details")),recurring=Totals(Obj(preview,"recurring_transaction_details")),nextBilledAt=Str(preview,"next_billed_at") ?? Str(s,"next_billed_at"),summary=new {action=Str(result,"action"),amountMinor=Str(result,"amount"),currency=Str(result,"currency_code"),creditMinor=Str(credit,"amount"),chargeMinor=Str(charge,"amount")},previewOnly=true};
     }
 }
