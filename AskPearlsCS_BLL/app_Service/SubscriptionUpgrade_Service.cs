@@ -29,9 +29,21 @@ public sealed class SubscriptionUpgrade_Service(SubscriptionUpgrade_Repository r
         if(Str(s,"id") != m.Subscription || Str(s,"customer_id") != m.Customer || Str(s,"status") != "active" || Str(s,"collection_mode") != "automatic" || !s.TryGetProperty("scheduled_change",out var scheduled) || scheduled.ValueKind != JsonValueKind.Null) return null;
         var items = s.GetProperty("items");
         if(items.GetArrayLength()!=1 || items[0].GetProperty("quantity").GetInt32()!=1 || Str(items[0].GetProperty("price"),"id")!=m.CurrentPrice) return null;
-        var preview = await Send(HttpMethod.Patch,path+"/preview",new {items=new[]{new {price_id=m.TargetPrice,quantity=1}},proration_billing_mode="prorated_immediately"},ct);
-        // Only return billing amounts, not customer details or provider payloads.
-        object? Totals(string name) => preview.TryGetProperty(name,out var t) && t.ValueKind == JsonValueKind.Object && t.TryGetProperty("details",out var d) && d.TryGetProperty("totals",out var totals) ? new {totalMinor=Str(totals,"total"),currency=Str(totals,"currency_code") ?? Str(preview,"currency_code")} : null;
-        return new {targetPlan=target,immediate=Totals("immediate_transaction"),next=Totals("next_transaction"),previewOnly=true};
+        var preview = await Send(HttpMethod.Patch,path+"/preview",new {items=new[]{new {price_id=m.TargetPrice,quantity=1}},proration_billing_mode="prorated_immediately",on_payment_failure="prevent_change"},ct);
+        // Return only allowlisted monetary fields. No customer/provider identifiers.
+        JsonElement Obj(JsonElement e,string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k,out var v) ? v : default;
+        object? Totals(JsonElement d)
+        {
+            var t = Obj(d,"totals");
+            if(t.ValueKind != JsonValueKind.Object) return null;
+            return new {totalMinor=Str(t,"total"),subtotalMinor=Str(t,"subtotal"),taxMinor=Str(t,"tax"),creditMinor=Str(t,"credit"),balanceMinor=Str(t,"balance"),grandTotalMinor=Str(t,"grand_total"),currency=Str(t,"currency_code") ?? Str(preview,"currency_code")};
+        }
+        var summary=Obj(preview,"update_summary");
+        var result=Obj(summary,"result");
+        var credit=Obj(summary,"credit");
+        var charge=Obj(summary,"charge");
+        var immediate=Obj(preview,"immediate_transaction");
+        var next=Obj(preview,"next_transaction");
+        return new {targetPlan=target,immediate=Totals(Obj(immediate,"details")),next=Totals(Obj(next,"details")),recurring=Totals(Obj(preview,"recurring_transaction_details")),nextBilledAt=Str(preview,"next_billed_at") ?? Str(s,"next_billed_at"),summary=new {action=Str(result,"action"),amountMinor=Str(result,"amount"),currency=Str(result,"currency_code"),creditMinor=Str(credit,"amount"),chargeMinor=Str(charge,"amount")},previewOnly=true};
     }
 }
