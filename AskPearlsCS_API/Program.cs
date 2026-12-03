@@ -92,7 +92,7 @@ builder.Services.AddScoped<ICurrentUserContext_Service, CurrentUserContext_Servi
 
 builder.Services.Configure<AskPearlsCS_DOMAIN.app_ContractsManager.PaddleOptions>(builder.Configuration.GetSection("Paddle"));
 builder.Services.AddScoped<IPaddle_Repository, Paddle_Repository>();
-builder.Services.AddHttpClient< Paddle_Service>(client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<Paddle_Service>(client => client.Timeout = TimeSpan.FromSeconds(20));
 
 builder.Services.AddScoped<IPaddleWebhook_Repository, PaddleWebhook_Repository>();
 
@@ -102,8 +102,8 @@ builder.Services.AddHostedService<PaddleWebhookBackgroundWorker>();
 
 
 
-builder.Services.AddScoped<   BillingCustomer_Repository>();
-builder.Services.AddHttpClient<   BillingManagement_Service>(        client =>
+builder.Services.AddScoped<BillingCustomer_Repository>();
+builder.Services.AddHttpClient<BillingManagement_Service>(client =>
 
         {
             client.Timeout = TimeSpan.FromSeconds(20);
@@ -111,6 +111,16 @@ builder.Services.AddHttpClient<   BillingManagement_Service>(        client =>
 
 
 builder.Services.AddScoped<DatabaseStartupProbe>();
+
+
+
+builder.Services.AddScoped< SubscriptionUpgrade_Repository>();
+
+builder.Services.AddHttpClient< SubscriptionUpgrade_Service>(
+    client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(20);
+    });
 
 // Application database
 builder.Services.AddDbContext<DBContextModel>(options =>
