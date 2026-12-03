@@ -68,44 +68,30 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
 
                 // Keep both subscription status fields synchronized.
                 local.ActiveStatus = local.SubscriptionStatus;
-
-                // Close the previous Free subscription
-                // after successful paid subscription activation.
+                // Phase 03B.1: close replaced Free subscriptions.
+                // Keep historical rows visible; do not cancel another paid subscription.
                 if (local.SubscriptionStatus == "active" &&
                     !string.IsNullOrWhiteSpace(plan.SubscriptionPlanCode) &&
                     plan.SubscriptionPlanCode != "0" &&
-                    !string.Equals(
-                        plan.SubscriptionPlanCode,
-                        "free",
-                        StringComparison.OrdinalIgnoreCase) &&
-                    s.Start.HasValue &&
-                    s.Start.Value <= DateTimeOffset.UtcNow)
+                    !string.Equals(plan.SubscriptionPlanCode, "free", StringComparison.OrdinalIgnoreCase) &&
+                    s.Start.HasValue && s.Start.Value <= DateTimeOffset.UtcNow)
                 {
-                    var previousFree = await db
-                        .Set<AskpearlsPortalUserSubscriptionList>()
-                        .Where(x =>
-                            x.AccountType == "portal" &&
+                    var previousFree = await db.Set<AskpearlsPortalUserSubscriptionList>()
+                        .Where(x => x.AccountType == "portal" &&
                             x.OwnerUserTokenId == p.OwnerUserTokenId &&
                             x.SubscriptionTokenId != p.SubscriptionTokenId &&
                             x.SubscriptionCode == "free" &&
                             x.SubscriptionStatus == "active" &&
-                            x.IsActive != false &&
-                            x.IsVisible != false)
+                            x.IsActive != false && x.IsVisible != false)
                         .ToListAsync(ct);
-
                     foreach (var free in previousFree)
                     {
                         free.SubscriptionStatus = "superseded";
                         free.ActiveStatus = "superseded";
-
-                        free.SubscriptionCurrentPeriodEndUtc =
-                            s.Start.Value.UtcDateTime.ToString("O");
-
-                        free.SubscriptionUpdatedAtUtc =
-                            DateTime.UtcNow.ToString("O");
+                        free.SubscriptionCurrentPeriodEndUtc = s.Start.Value.UtcDateTime.ToString("O");
+                        free.SubscriptionUpdatedAtUtc = DateTime.UtcNow.ToString("O");
                     }
                 }
-
 
                 local.SubscriptionCurrentPeriodStartUtc = s.Start?.UtcDateTime.ToString("O") ?? "0";
                 local.SubscriptionCurrentPeriodEndUtc = s.End?.UtcDateTime.ToString("O") ?? "0";

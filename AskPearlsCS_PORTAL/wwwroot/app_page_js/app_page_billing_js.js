@@ -36,7 +36,7 @@ async function openDocument(root,button,path,portal=false){
 }
 async function transactionTable(root,invoiceOnly){
  const rows=await managementRequest('/transactions');if(!Array.isArray(rows))throw Error('Invalid transaction response.');
- const items=invoiceOnly?rows.filter(t=>t.status==='completed'&&t.invoiceNumber):rows;
+ const items=rows.filter(t=>t.status==='completed'&&(!invoiceOnly||t.invoiceNumber));
  if(!items.length)return el('p',invoiceOnly?'No invoices available.':'No payments available.');
  const wrap=el('div',null,'table-responsive');const table=el('table',null,'table align-middle');const head=el('thead'),tr=el('tr');
  for(const label of ['Invoice','Date','Status','Total','Action']){const th=el('th',label);th.scope='col';tr.append(th);}head.append(tr);table.append(head);
