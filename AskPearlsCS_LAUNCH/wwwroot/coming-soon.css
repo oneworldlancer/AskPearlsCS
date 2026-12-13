@@ -1,0 +1,39 @@
+:root{color-scheme:dark;--page:#071713;--text:#f4faf7;--muted:#c5d9d1;--primary:#20c979;--line:#24434a;--surface:#102c25;--soft:#123e30}html[data-theme=light]{color-scheme:light;--page:#fff;--text:#172e27;--muted:#45665b;--primary:#16866f;--line:#dce9e2;--surface:#f5faf7;--soft:#e4f5ed}*{box-sizing:border-box}body{margin:0;min-height:100svh;font-family:Inter,Arial,sans-serif;color:var(--text);background:radial-gradient(ellipse at 75% 45%,var(--soft),transparent 65%),var(--page)}header{max-width:1440px;margin:auto;padding:32px 5%;display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:12px}.brand img{width:76px;height:76px;object-fit:contain}.brand strong{font-size:34px;letter-spacing:-1px}.brand strong span,.brand small{color:var(--primary)}sup{font-size:12px}.brand small{display:block;font-size:16px;margin-top:4px}button{cursor:pointer;font:inherit;font-weight:700}#theme{border:1px solid var(--line);border-radius:30px;background:var(--surface);color:var(--text);padding:10px 16px}main{max-width:1440px;margin:auto;padding:clamp(35px,8vh,100px) 5% 50px;display:grid;grid-template-columns:1.1fr 1fr;gap:24px 5%;align-items:center}.eyebrow{display:inline-block;border:1px solid var(--primary);border-radius:40px;padding:12px 25px;font-size:22px;font-weight:700;color:var(--text)}h1{font-size:clamp(38px,4.5vw,70px);line-height:1.08;letter-spacing:-.035em;margin:24px 0}em{font-style:normal;color:var(--primary)}.intro{font-size:clamp(17px,1.6vw,23px);line-height:1.5;color:var(--muted)}.features{grid-column:2;grid-row:1/3;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:22px;border:1px solid var(--line);border-radius:26px;background:color-mix(in srgb,var(--surface) 45%,transparent)}article{padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}article svg{width:42px;height:42px;fill:none;stroke:var(--primary);stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}h2{font-size:21px;margin:14px 0 8px}article p{color:var(--muted);line-height:1.45;margin:0}form{grid-column:1}.email-row{display:flex;background:#f4faf7;border:3px solid #fff;border-radius:40px;padding:3px;gap:4px}.email-row input{min-width:0;flex:1;border:0;background:transparent;color:#172e27;padding:15px;font:inherit;border-radius:30px}.email-row button{border:0;border-radius:30px;padding:15px 20px;background:#20c979;color:#071713;white-space:nowrap}.consent{display:flex;align-items:flex-start;gap:8px;margin:18px 0;font-size:15px}.consent input{accent-color:var(--primary);width:19px;height:19px;margin:0}details{font-size:13px;color:var(--muted);line-height:1.5}summary{cursor:pointer}#status{min-height:24px;color:var(--primary)}#status.error{color:#e66b6b}button:disabled{opacity:.65;cursor:wait}:focus-visible{outline:3px solid var(--primary);outline-offset:3px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:800px){header{padding:20px 5%}.brand img{width:48px;height:48px}.brand strong{font-size:24px}.brand small{font-size:11px}#theme{padding:8px}main{display:flex;flex-direction:column;align-items:stretch;padding:25px 5%;gap:22px}.copy{text-align:center}h1{font-size:clamp(32px,8vw,48px);margin:18px 0}.eyebrow{font-size:17px;padding:8px 18px}.features{padding:0;border:0;background:none;gap:10px}article{padding:14px}article svg{width:30px;height:30px}h2{font-size:16px;margin:8px 0 0}article p{display:none}.email-row{flex-direction:column;background:none;border:0;padding:0;gap:10px}.email-row input{background:#f4faf7;border:1px solid var(--line);padding:16px}.email-row button{padding:16px}.consent{justify-content:center}}
+
+
+/* Viewport-fit layout: preserve the existing palette and components. */
+html,body{height:100%;width:100%;margin:0}
+body{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+header{width:100%;flex:0 0 auto;padding:clamp(12px,2.8dvh,28px) 5%;margin:0 auto}
+.brand img{width:clamp(44px,8dvh,76px);height:clamp(44px,8dvh,76px)}
+main{width:100%;flex:1;min-height:0;margin:0 auto;padding:12px 5% 20px;align-content:center;grid-template-rows:auto auto;row-gap:clamp(10px,2dvh,22px);overflow:auto;scrollbar-width:none}
+main::-webkit-scrollbar{display:none}
+.copy,.features,form{min-width:0}
+.eyebrow{padding:8px 20px;font-size:clamp(16px,2.5dvh,22px)}
+h1{font-size:clamp(30px,min(4.5vw,7.5dvh),70px);margin:clamp(10px,2dvh,22px) 0;line-height:1.08}
+.intro{margin:0;font-size:clamp(15px,min(1.6vw,2.6dvh),23px)}
+.features{padding:clamp(10px,2dvh,22px);gap:clamp(8px,1.8dvh,16px)}
+article{padding:clamp(10px,2.5dvh,24px)}
+article svg{width:clamp(26px,4.6dvh,42px);height:clamp(26px,4.6dvh,42px)}
+h2{margin:10px 0 6px;font-size:clamp(16px,2.5dvh,21px)}
+article p{font-size:clamp(13px,1.9dvh,16px)}
+.email-row input,.email-row button{padding:clamp(10px,1.8dvh,15px)}
+.consent{margin:clamp(8px,1.6dvh,16px) 0;font-size:clamp(12px,1.9dvh,15px)}
+#status{margin:6px 0 0;min-height:0}#status:empty{display:none}
+@media(max-width:800px){
+ header{padding:clamp(10px,2dvh,20px) 5%}.brand img{width:44px;height:44px}.brand{gap:8px}.brand strong{font-size:clamp(20px,5.5vw,24px)}
+ main{display:flex;flex-direction:column;justify-content:safe center;gap:clamp(9px,2dvh,20px);padding:8px 5% 12px}
+ main>section,main>form{flex-shrink:0}
+ h1{font-size:clamp(25px,min(8vw,5.5dvh),48px);margin:clamp(8px,1.7dvh,16px) 0}
+ .intro{font-size:clamp(13px,2.2dvh,18px);line-height:1.4}
+ .eyebrow{font-size:15px;padding:6px 16px}
+ .features{padding:0;gap:8px}article{padding:clamp(8px,1.6dvh,14px)}article svg{width:26px;height:26px}h2{font-size:clamp(13px,3.5vw,16px);margin:5px 0 0}
+ .email-row{gap:8px}.email-row input,.email-row button{padding:clamp(10px,1.8dvh,16px);font-size:16px}.consent{font-size:12px;margin:10px 0;justify-content:center}details{font-size:12px}
+}
+/* Allow access to every control on exceptionally short screens or at high zoom. */
+@media(max-height:480px){main{align-content:start;justify-content:flex-start}}
+
+/* Clickable brand: retain existing flex layout and spacing. */
+.brand-link,.brand-link:hover,.brand-link:visited,.brand-link:active{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.brand-link img{cursor:pointer;user-select:none}
+.brand-link:focus-visible{outline:2px solid var(--primary);outline-offset:5px;border-radius:8px}
