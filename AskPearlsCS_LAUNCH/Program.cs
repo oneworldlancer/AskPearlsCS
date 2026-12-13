@@ -55,4 +55,32 @@ app.MapPost("/api/early-access", async (EarlyAccessRequest request, HttpContext 
         return Results.Json(new { message = "Unable to register right now. Please try again." }, statusCode: 500);
     }
 }).RequireRateLimiting("early-access-submit").WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(8192));
-app.Run();
+
+
+// AskPearls Public Website Pages
+
+foreach (var slug in new[]
+{
+    "pricing",
+    "terms",
+    "privacy",
+    "refunds",
+    "about",
+    "contact"
+})
+{
+    var file = Path.Combine(
+        app.Environment.WebRootPath,
+        slug + ".html"
+    );
+
+    app.MapGet(
+        "/" + slug,
+        () => Results.File(
+            file,
+            "text/html; charset=utf-8"
+        )
+    );
+}
+
+app.Run(); 
