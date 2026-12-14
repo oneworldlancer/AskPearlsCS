@@ -75,6 +75,12 @@ builder.Services.AddScoped<IAnalytics_Service, Analytics_Service>();
 builder.Services.AddScoped<IBilling_Repository, Billing_Repository>();
 builder.Services.AddScoped<AskPearlsCS_BLL.app_Service.IBilling_Service, AskPearlsCS_BLL.app_Service.Billing_Service>();
 
+builder.Services.AddScoped<IWidgetSession_Repository, WidgetSession_Repository>();
+
+builder.Services.AddScoped<IWidgetSession_Service, WidgetSession_Service>();
+
+
+
 // ========================================
 // ACCOUNT & SETTINGS - BLL / DAL
 // ========================================
@@ -114,9 +120,9 @@ builder.Services.AddScoped<DatabaseStartupProbe>();
 
 
 
-builder.Services.AddScoped< SubscriptionUpgrade_Repository>();
+builder.Services.AddScoped<SubscriptionUpgrade_Repository>();
 
-builder.Services.AddHttpClient< SubscriptionUpgrade_Service>(
+builder.Services.AddHttpClient<SubscriptionUpgrade_Service>(
     client =>
     {
         client.Timeout = TimeSpan.FromSeconds(20);
