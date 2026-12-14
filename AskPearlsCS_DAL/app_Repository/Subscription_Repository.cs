@@ -92,7 +92,8 @@ public sealed partial class Subscription_Repository : ISubscription_Repository
         var plan = effective is null ? "Free" : Clean(effective.SubscriptionPlan);
         if (string.IsNullOrEmpty(plan)) plan = "Free";
         var catalog = await GetPlansAsync(ct);
-        var limit = catalog.Single(x => string.Equals(x.Code, plan, StringComparison.OrdinalIgnoreCase)).WidgetLimit;
+        var selected = catalog.Single(x => string.Equals(x.Code, plan, StringComparison.OrdinalIgnoreCase));
+        var limit = selected.WidgetLimit;
         var used = await _db.AskpearlsPortalUserWebsiteWidgetLists.AsNoTracking()
             .CountAsync(x => x.OwnerUserTokenId == owner && x.IsActive == true && x.IsVisible == true, ct);
         return new SubscriptionCurrentDto(
@@ -101,7 +102,8 @@ public sealed partial class Subscription_Repository : ISubscription_Repository
             used, limit, limit.HasValue ? Math.Max(0, limit.Value - used) : null,
             latest is not null, Clean(effective?.SubscriptionTokenId) is { Length: > 0 } token ? token : null,
             Date(effective?.SubscriptionCurrentPeriodStartUtc), Date(effective?.SubscriptionCurrentPeriodEndUtc),
-            Clean(effective?.SubscriptionCancelAtPeriodEnd) is "1" or "true", false);
+            Clean(effective?.SubscriptionCancelAtPeriodEnd) is "1" or "true", false)
+        { Resources = await GetResourceUsageAsync(owner, selected, used, now, ct) };
     }
 
     public async Task<IReadOnlyList<SubscriptionHistoryDto>> GetHistoryAsync(string owner, CancellationToken ct = default)

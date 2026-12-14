@@ -9,7 +9,7 @@ public sealed class Billing_Service(IBilling_Repository repository, ISubscriptio
         if (string.IsNullOrWhiteSpace(owner) || owner.Trim() == "0") throw new ArgumentException("Owner required.");
         var current = await subscription.GetCurrentAsync(owner, ct);
         if (current is null) return null;
-        var plans = await repository.GetPlansAsync(ct);
+        var plans = (await subscription.GetPlansAsync(ct)).Select(p => new BillingPlanDto(p.Code, p.Name, p.MonthlyPriceUsd, p.Description, p.Limits.Select(l => new BillingLimitDto(l.Code, l.Value)).ToArray())).ToArray();
         var history = await subscription.GetHistoryAsync(owner, ct);
         var settings = options.Value;
         var enabled = settings.Enabled && settings.Environment == "Sandbox" && !string.IsNullOrWhiteSpace(settings.ApiKey) && !string.IsNullOrWhiteSpace(settings.ClientSideToken) && !string.IsNullOrWhiteSpace(settings.WebhookSecret);

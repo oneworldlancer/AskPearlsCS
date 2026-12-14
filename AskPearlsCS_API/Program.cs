@@ -223,12 +223,12 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Complete EF model initialization before Kestrel accepts webhooks.
-await using (var scope = app.Services.CreateAsyncScope())
-{
-    await scope.ServiceProvider.GetRequiredService<DatabaseStartupProbe>()
-        .WarmUpAsync(app.Lifetime.ApplicationStopping);
-}
+//////////// Complete EF model initialization before Kestrel accepts webhooks.
+//////////await using (var scope = app.Services.CreateAsyncScope())
+//////////{
+//////////    await scope.ServiceProvider.GetRequiredService<DatabaseStartupProbe>()
+//////////        .WarmUpAsync(app.Lifetime.ApplicationStopping);
+//////////}
 
 
 if (app.Environment.IsDevelopment())
