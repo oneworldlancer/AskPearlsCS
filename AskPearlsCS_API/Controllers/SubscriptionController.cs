@@ -1,7 +1,5 @@
-﻿using AskPearlsCS_BLL.app_Service;
-
+using AskPearlsCS_BLL.app_Service;
 using AskPearlsCS_DOMAIN.app_Service;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,7 +19,7 @@ public sealed class SubscriptionController : ControllerBase
         !string.IsNullOrWhiteSpace(value) && value.Trim() != "0" ? value.Trim() : null;
 
     [HttpGet("plans")]
-    public IActionResult Plans() => Owner is null ? Unauthorized() : Ok(_subscription.GetPlans());
+    public async Task<IActionResult> Plans(CancellationToken ct) => Owner is null ? Unauthorized() : Ok(await _subscription.GetPlansAsync(ct));
 
     [HttpGet("current")]
     public async Task<IActionResult> Current(CancellationToken ct)
@@ -44,7 +42,6 @@ public sealed class SubscriptionController : ControllerBase
             : NotFound(new { success = false, message = "User not found." });
     }
 
-    // No plan-changing endpoint until trusted checkout + webhook verification exists.
     [HttpPost("checkout")]
     public IActionResult Checkout() => Owner is null ? Unauthorized() : Conflict(new
     {

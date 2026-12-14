@@ -1,16 +1,13 @@
-﻿using System.Data;
+using System.Data;
 using System.Globalization;
-
 using AskPearlsCS_DAL.DBContext;
 using AskPearlsCS_DAL.DBModels;
-
 using AskPearlsCS_DOMAIN.app_ContractsManager;
-
 using Microsoft.EntityFrameworkCore;
 
 namespace AskPearlsCS_DAL.app_Repository;
 
-public sealed class Subscription_Repository : ISubscription_Repository
+public sealed partial class Subscription_Repository : ISubscription_Repository
 {
     private readonly DBContextModel _db;
     public Subscription_Repository(DBContextModel db) => _db = db;
@@ -35,21 +32,11 @@ public sealed class Subscription_Repository : ISubscription_Repository
         Clean(x.SubscriptionStatus).Equals("active", StringComparison.OrdinalIgnoreCase) &&
         (Date(x.SubscriptionCurrentPeriodEndUtc) is not { } end || end > now);
 
-    private static int? Limit(string plan) => plan.ToLowerInvariant() switch
-    {
-        "free" => 5,
-        "starter" => 10,
-        "professional" => 25,
-        "premium" or "enterprise" => null,
-        _ => 5
-    };
-
     public async Task<bool> EnsureFreeAsync(string owner, CancellationToken ct = default)
     {
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (!await UserExists(owner, ct)) return false;
-        // Preserve historical subscriptions. Provision only if none exists at all;
-        // restoring an expired paid account requires an explicit billing policy.
+        // Preserve historical subscriptions. Provision only if none exists at all.
         if (!await _db.AskpearlsPortalUserSubscriptionLists.AsNoTracking()
             .AnyAsync(x => x.OwnerUserTokenId == owner, ct))
         {
@@ -104,7 +91,8 @@ public sealed class Subscription_Repository : ISubscription_Repository
         var latest = rows.FirstOrDefault();
         var plan = effective is null ? "Free" : Clean(effective.SubscriptionPlan);
         if (string.IsNullOrEmpty(plan)) plan = "Free";
-        var limit = Limit(plan);
+        var catalog = await GetPlansAsync(ct);
+        var limit = catalog.Single(x => string.Equals(x.Code, plan, StringComparison.OrdinalIgnoreCase)).WidgetLimit;
         var used = await _db.AskpearlsPortalUserWebsiteWidgetLists.AsNoTracking()
             .CountAsync(x => x.OwnerUserTokenId == owner && x.IsActive == true && x.IsVisible == true, ct);
         return new SubscriptionCurrentDto(
