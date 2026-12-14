@@ -80,6 +80,10 @@ builder.Services.AddScoped<IWidgetSession_Repository, WidgetSession_Repository>(
 builder.Services.AddScoped<IWidgetSession_Service, WidgetSession_Service>();
 
 
+builder.Services.AddScoped<    IWidgetDecisionUsage_Repository,    WidgetDecisionUsage_Repository>();
+
+builder.Services.AddScoped<MeteredWidgetDecisionService>();
+
 
 // ========================================
 // ACCOUNT & SETTINGS - BLL / DAL

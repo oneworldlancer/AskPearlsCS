@@ -14,10 +14,9 @@ public sealed partial class Subscription_Repository
             .LongCountAsync(x => x.OwnerUserTokenId == owner && x.IsActive == true && x.IsVisible == true, ct);
         var sessions = await _db.AskpearlsPortalUserWebsiteWidgetSessionLists.AsNoTracking()
             .LongCountAsync(x => x.OwnerUserTokenId == owner && x.CreatedAtUtc >= start && x.CreatedAtUtc <= now, ct);
-        var completed = new[] { "completed", "complete", "session_completed", "widget_completed" };
         var decisions = await _db.AskpearlsPortalUserWebsiteWidgetEventLists.AsNoTracking()
             .Where(x => x.OwnerUserTokenId == owner && x.CreatedAtUtc >= start && x.CreatedAtUtc <= now
-                && completed.Contains((x.WidgetEventCode ?? x.WidgetEventType ?? "").Trim().ToLower()))
+                && x.WidgetEventCode == WidgetDecisionUsage_Repository.EventCode)
             .LongCountAsync(ct);
         SubscriptionUsageDto Metric(string code, long used, bool monthly = false)
         {

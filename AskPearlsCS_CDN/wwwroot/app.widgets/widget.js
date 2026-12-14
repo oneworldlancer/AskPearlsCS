@@ -460,13 +460,12 @@
             })
         });
 
+        const result = await response.json().catch(() => null);
         if (!response.ok) {
-            throw new Error(
-                `Session API returned HTTP ${ response.status }`
-            );
+            const error = new Error(`Session API returned HTTP ${ response.status }`);
+            error.code = result?.code;
+            throw error;
         }
-
-        const result = await response.json();
 
         if (!result || result.success !== true ||
             !result.widgetSessionTokenId) {
@@ -856,18 +855,20 @@
                     },
                     body: JSON.stringify({
                         widgetKey: publicKey,
+                        widgetSessionTokenId: widgetSessionTokenId,
                         answers: answers
                     })
                 }
             );
 
+            const decision = await response.json().catch(() => null);
             if (!response.ok) {
-                throw new Error(
-                    `Decision API returned HTTP ${ response.status }`
-                );
+                if (decision?.code === "PLAN_DECISION_LIMIT_REACHED") {
+                    showError("Recommendations are temporarily unavailable. Please try again later.");
+                    return;
+                }
+                throw new Error(`Decision API returned HTTP ${ response.status }`);
             }
-
-            const decision = await response.json();
 
             if (!decision || decision.success !== true) {
                 throw new Error(
@@ -1069,9 +1070,19 @@
 
         card.querySelector("#ap-restart")?.addEventListener(
             "click",
-            () => {
+            async () => {
+                if (isSubmitting) return;
+                isSubmitting = true;
+                showLoading("Starting a new session...");
+                try {
+                    await startSession();
+                } catch (error) {
+                    showError("A new session is temporarily unavailable. Please try again later.");
+                    return;
+                } finally {
+                    isSubmitting = false;
+                }
                 questionIndex = 0;
-                isSubmitting = false;
 
                 Object.keys(answers).forEach(key => {
                     delete answers[ key ];
@@ -1163,8 +1174,7 @@
 
     async function initializeWidget () {
         // A failed session start must be retried before loading widget content.
-        widgetSessionTokenId = null;
-        await startSession();
+        if (!widgetSessionTokenId) await startSession();
         await load();
     }
 
