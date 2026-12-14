@@ -1,4 +1,4 @@
-﻿
+
 (function () {
     "use strict";
 
@@ -267,9 +267,13 @@
         }
 
         if (!response.ok || data?.success === false) {
-            throw new Error(apiError(
+            const error = new Error(apiError(
                 data, "API request failed: HTTP " + response.status
             ));
+            error.status = response.status;
+            error.body = data;
+            error.code = data?.code || null;
+            throw error;
         }
 
         return data;
@@ -1067,6 +1071,11 @@
                 state.key = createdKey;
                 state.creating = false;
 
+                const quota = result?.quota || created?.quota;
+                if (quota) {
+                    window.AskPearlsEntitlements?.publishQuotaUpdate(quota);
+                }
+
                 storageSet(STORAGE_KEY, createdKey);
                 storageSet(STORAGE_MODE, "");
             }
@@ -1153,6 +1162,20 @@
             );
 
             state.dirty = true;
+
+            const quota = window.AskPearlsEntitlements?.getQuotaError(error)
+                || error.body;
+
+            if (!createdKey && quota?.code === "PLAN_WIDGET_LIMIT_REACHED") {
+                setIndicator("Widget limit reached", false);
+                message(
+                    quota.message ||
+                    "Your subscription widget limit has been reached. Upgrade your subscription to create additional widgets.",
+                    true
+                );
+                window.AskPearlsEntitlements?.publishQuotaError(error);
+                return;
+            }
 
             if (createdKey) {
                 setIndicator(

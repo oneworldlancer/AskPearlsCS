@@ -30,43 +30,289 @@ public sealed class WidgetDomain_Repository(DBContextModel db, IHttpClientFactor
     private Task<bool> Owns(string owner, string key) => db.AskpearlsPortalUserWebsiteWidgetLists.AsNoTracking().AnyAsync(w => w.OwnerUserTokenId == owner && w.WidgetPublicKey == key && w.IsActive == true && w.IsVisible == true);
     private IQueryable<AskpearlsPortalUserAccountDomainList> Domains(string owner) => db.AskpearlsPortalUserAccountDomainLists.Where(x => x.OwnerUserTokenId == owner && x.IsActive == true && x.IsVisible == true);
     private IQueryable<AskpearlsPortalUserWebsiteWidgetDomainMapList> Maps(string owner, string key) => db.AskpearlsPortalUserWebsiteWidgetDomainMapLists.Where(x => x.OwnerUserTokenId == owner && x.WidgetPublicKey == key && x.IsActive == true && x.IsVisible == true);
+
     private async Task<DomainQuotaDto> Quota(string owner)
     {
-        var subscription = await db.AskpearlsPortalUserSubscriptionLists.AsNoTracking().Where(x => x.OwnerUserTokenId == owner && x.IsActive != false && x.IsVisible != false).OrderByDescending(x => x.UsubscribeId).FirstOrDefaultAsync();
-        var plan = (subscription?.SubscriptionPlan ?? "free").Trim().ToLowerInvariant();
-        if (plan.Length == 0 || plan == "0") plan = "free";
-        var configured = await db.AskpearlsPortalApplicationSubscriptionPlanLimitLists.AsNoTracking().Where(x => x.SubscriptionPlanCode == plan && x.SubscriptionPlanLimitCode == "domains" && x.IsActive != false && x.IsVisible != false).Select(x => x.SubscriptionPlanLimitValue).FirstOrDefaultAsync();
-        // Fail closed when plan limits have not been seeded; 0 is not unlimited.
-        long? limit = configured is > 0 ? configured : 0;
-        var used = await Domains(owner).LongCountAsync();
-        return new(plan, used, limit, Math.Max(0, limit.Value - used));
+        var entitlementRepository =
+            new Subscription_Repository(db);
+
+        var quota = await entitlementRepository
+            .CheckEntitlementAsync(owner, "domains");
+
+        return new DomainQuotaDto(
+            quota.PlanCode,
+            quota.Used,
+            quota.Limit,
+            quota.Remaining
+        );
     }
+
+
     public async Task<WidgetOperationResult> GetDomainsAsync(string owner, string key)
     {
         if (!await Owns(owner, key)) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Widget not found." });
         var mapped = await (from m in Maps(owner, key) join d in Domains(owner) on m.DomainTokenId equals d.DomainTokenId orderby d.DomainNormalized select new DomainEntryDto(d.DomainNormalized!, d.DomainTokenId!, d.VerificationStatus ?? "pending", d.VerifiedAtUtc)).ToListAsync();
         return R(WidgetOperationOutcome.Ok, new { success = true, domains = mapped, quota = await Quota(owner) });
     }
-    public async Task<WidgetOperationResult> AddDomainAsync(string owner, string key, string? value)
+
+    public async Task<WidgetOperationResult> AddDomainAsync(
+    string owner,
+    string key,
+    string? value)
     {
-        if (!await Owns(owner, key)) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Widget not found." });
-        var host = Host(value); if (host is null) return R(WidgetOperationOutcome.Invalid, new { success = false, message = "Enter a valid hostname, without scheme, port, wildcard or path." });
-        // Serializable transaction protects quota and duplicate domain inserts within a single database.
-        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var domain = await Domains(owner).FirstOrDefaultAsync(d => d.DomainNormalized == host);
+        // ---------------------------------------------------------
+        // 1. Validate account and widget identifiers
+        // ---------------------------------------------------------
+
+        if (string.IsNullOrWhiteSpace(owner) ||
+            owner.Trim() == "0" ||
+            string.IsNullOrWhiteSpace(key))
+        {
+            return R(
+                WidgetOperationOutcome.Invalid,
+                new
+                {
+                    success = false,
+                    message = "A valid account and widget are required."
+                });
+        }
+
+        // ---------------------------------------------------------
+        // 2. Validate and normalize hostname
+        // ---------------------------------------------------------
+
+        var host = Host(value);
+
+        if (host is null)
+        {
+            return R(
+                WidgetOperationOutcome.Invalid,
+                new
+                {
+                    success = false,
+                    message = "Enter a valid hostname, without scheme, port, wildcard or path."
+                });
+        }
+
+        // ---------------------------------------------------------
+        // 3. Begin serializable transaction
+        // ---------------------------------------------------------
+
+        await using var tx =
+            await db.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable);
+
+        // ---------------------------------------------------------
+        // 4. Validate widget ownership
+        // ---------------------------------------------------------
+
+        if (!await Owns(owner, key))
+        {
+            return R(
+                WidgetOperationOutcome.NotFound,
+                new
+                {
+                    success = false,
+                    message = "Widget not found."
+                });
+        }
+
+        // ---------------------------------------------------------
+        // 5. Find existing account-level domain
+        // ---------------------------------------------------------
+
+        var domain = await Domains(owner)
+            .FirstOrDefaultAsync(d =>
+                d.DomainNormalized == host);
+
+        var isNewDomain = domain is null;
+
+        // ---------------------------------------------------------
+        // 6. Prevent duplicate widget-domain mapping
+        // ---------------------------------------------------------
+
+        if (domain is not null)
+        {
+            var already = await Maps(owner, key)
+                .AnyAsync(m =>
+                    m.DomainTokenId == domain.DomainTokenId);
+
+            if (already)
+            {
+                return R(
+                    WidgetOperationOutcome.Conflict,
+                    new
+                    {
+                        success = false,
+                        code = "DOMAIN_ALREADY_ASSIGNED",
+                        message = "Domain already assigned to this widget."
+                    });
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 7. Load subscription domain entitlement
+        // ---------------------------------------------------------
+
+        var quota = await Quota(owner);
+
+        // Only a new account-level domain consumes another quota.
+        // Existing domains can be assigned to additional widgets.
+
+        if (isNewDomain &&
+            quota.Limit.HasValue &&
+            quota.Used >= quota.Limit.Value)
+        {
+            return R(
+                WidgetOperationOutcome.Conflict,
+                new
+                {
+                    success = false,
+
+                    code = "PLAN_DOMAIN_LIMIT_REACHED",
+
+                    message = "Your subscription domain limit has been reached. Please upgrade your subscription to register additional domains.",
+
+                    resource = "domains",
+
+                    plan = quota.PlanCode,
+
+                    used = quota.Used,
+
+                    limit = quota.Limit,
+
+                    remaining = quota.Remaining,
+
+                    upgradeRequired = true
+                });
+        }
+
+        // ---------------------------------------------------------
+        // 8. Create account-level domain when required
+        // ---------------------------------------------------------
+
+        var now = DateTime.UtcNow;
+
         if (domain is null)
         {
-            var quota = await Quota(owner);
-            if (quota.Limit is 0 || quota.Used >= quota.Limit) return R(WidgetOperationOutcome.Conflict, new { success = false, code = "PLAN_DOMAIN_LIMIT_REACHED", message = "Your plan's domain limit has been reached or plan limits are not configured." });
-            domain = new AskpearlsPortalUserAccountDomainList { RowViewTokenId = Guid.NewGuid(), RowDataTokenId = Token(), OwnerUserTokenId = owner, DomainTokenId = Token(), DomainNormalized = host, DomainText = host, DomainCode = "website", DomainType = "hostname", VerificationCode = "pending", VerificationType = "dns_txt", VerificationText = "Pending verification", VerificationStatus = "pending", AccountType = "personal", IsActive = true, IsVisible = true, ActiveStatus = "active", CreatedAtUtc = DateTime.UtcNow };
-            db.AskpearlsPortalUserAccountDomainLists.Add(domain);
+            domain = new AskpearlsPortalUserAccountDomainList
+            {
+                RowViewTokenId = Guid.NewGuid(),
+                RowDataTokenId = Token(),
+
+                OwnerUserTokenId = owner,
+
+                DomainTokenId = Token(),
+
+                DomainNormalized = host,
+                DomainText = host,
+
+                DomainCode = "website",
+                DomainType = "hostname",
+
+                VerificationCode = "pending",
+                VerificationType = "dns_txt",
+                VerificationText = "Pending verification",
+                VerificationStatus = "pending",
+
+                AccountType = "personal",
+
+                IsActive = true,
+                IsVisible = true,
+
+                ActiveStatus = "active",
+
+                CreatedAtUtc = now
+            };
+
+            db.AskpearlsPortalUserAccountDomainLists
+                .Add(domain);
         }
-        var already = await Maps(owner, key).AnyAsync(m => m.DomainTokenId == domain.DomainTokenId);
-        if (already) return R(WidgetOperationOutcome.Conflict, new { success = false, message = "Domain already assigned to this widget." });
-        db.AskpearlsPortalUserWebsiteWidgetDomainMapLists.Add(new AskpearlsPortalUserWebsiteWidgetDomainMapList { RowViewTokenId = Guid.NewGuid(), RowDataTokenId = Token(), OwnerUserTokenId = owner, DomainTokenId = domain.DomainTokenId, WidgetDomainMapTokenId = Token(), WidgetPublicKey = key, AccountType = "personal", IsActive = true, IsVisible = true, ActiveStatus = "active", CreatedAtUtc = DateTime.UtcNow });
-        await db.SaveChangesAsync(); await tx.CommitAsync();
-        return R(WidgetOperationOutcome.Created, new { success = true, domain = host, domainTokenId = domain.DomainTokenId, verificationStatus = domain.VerificationStatus });
+
+        // ---------------------------------------------------------
+        // 9. Create widget-domain mapping
+        // ---------------------------------------------------------
+
+        var domainMap =
+            new AskpearlsPortalUserWebsiteWidgetDomainMapList
+            {
+                RowViewTokenId = Guid.NewGuid(),
+                RowDataTokenId = Token(),
+
+                OwnerUserTokenId = owner,
+
+                DomainTokenId = domain.DomainTokenId,
+
+                WidgetDomainMapTokenId = Token(),
+
+                WidgetPublicKey = key,
+
+                AccountType = "personal",
+
+                IsActive = true,
+                IsVisible = true,
+
+                ActiveStatus = "active",
+
+                CreatedAtUtc = now
+            };
+
+        db.AskpearlsPortalUserWebsiteWidgetDomainMapLists
+            .Add(domainMap);
+
+        // ---------------------------------------------------------
+        // 10. Save and commit transaction
+        // ---------------------------------------------------------
+
+        await db.SaveChangesAsync();
+
+        await tx.CommitAsync();
+
+        // ---------------------------------------------------------
+        // 11. Calculate updated domain usage
+        // ---------------------------------------------------------
+
+        var updatedUsed = quota.Used + (isNewDomain ? 1L : 0L);
+
+        long? updatedRemaining = quota.Limit.HasValue
+            ? Math.Max(0L, quota.Limit.Value - updatedUsed)
+            : null;
+
+        // ---------------------------------------------------------
+        // 12. Return successful response
+        // ---------------------------------------------------------
+
+        return R(
+            WidgetOperationOutcome.Created,
+            new
+            {
+                success = true,
+
+                domain = host,
+
+                domainTokenId = domain.DomainTokenId,
+
+                verificationStatus = domain.VerificationStatus,
+
+                isNewDomain,
+
+                quota = new
+                {
+                    resource = "domains",
+
+                    plan = quota.PlanCode,
+
+                    used = updatedUsed,
+
+                    limit = quota.Limit,
+
+                    remaining = updatedRemaining,
+
+                    isUnlimited = !quota.Limit.HasValue
+                }
+            });
     }
+
     public async Task<WidgetOperationResult> DeleteDomainAsync(string owner, string key, string? value)
     {
         if (!await Owns(owner, key)) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Widget not found." });

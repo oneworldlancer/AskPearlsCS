@@ -38,7 +38,13 @@
         if (response.redirected && /login|signin|account\/login/i.test(response.url)) throw new Error('Session expired. Please sign in again.');
         const body = await response.text(); let result;
         try { result = body ? JSON.parse(body) : {}; } catch { result = {}; }
-        if (!response.ok) throw new Error(result.message || `Request failed (HTTP ${ response.status }).`);
+        if (!response.ok || result?.success === false) {
+            const error = new Error(result?.message || `Request failed (HTTP ${response.status}).`);
+            error.status = response.status;
+            error.body = result;
+            error.code = result?.code || null;
+            throw error;
+        }
         if (body && !body.trimStart().startsWith('{') && !body.trimStart().startsWith('[')) throw new Error('Expected JSON from ' + url + '. Check authentication and endpoint routing.');
         return result;
     }
@@ -129,7 +135,7 @@
     }
     async function loadDomains () {
         const url = domainUrl();
-        if (!url) { state.domains = []; dnsPanels.clear(); renderDomains(); return; }
+        if (!url) { state.domains = []; state.quota = null; dnsPanels.clear(); renderDomains(); return; }
         const selectedKey = keyOf(state.selected);
         try {
             const data = await request(url);
@@ -144,13 +150,41 @@
     async function saveDomain (domain) {
         const url = domainUrl();
         if (!url || state.domainBusy) return;
+        const selectedKey = keyOf(state.selected);
         state.domainBusy = true;
+        text('peDomainError', '');
+        renderDomains();
         try {
-            await request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ domain }) });
+            const result = await request(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ domain })
+            });
+            if (result?.quota) {
+                window.AskPearlsEntitlements?.publishQuotaUpdate?.(result.quota);
+            }
+            if (!isActive() || keyOf(state.selected) !== selectedKey) return;
+            if (result?.quota) {
+                state.quota = { ...result.quota, planCode: result.quota.planCode ?? result.quota.plan };
+            }
             await loadDomains();
-            toast('Domain saved.');
-        } catch (error) { text('peDomainError', error.message || 'Failed to save domain.'); }
-        finally { state.domainBusy = false; }
+            if (isActive() && keyOf(state.selected) === selectedKey) {
+                toast(result.isNewDomain === false ? 'Existing domain assigned successfully.' : 'Domain saved successfully.');
+            }
+        } catch (error) {
+            if (!isActive() || keyOf(state.selected) !== selectedKey) return;
+            const quota = window.AskPearlsEntitlements?.getQuotaError?.(error) || error.body;
+            if (quota?.code === 'PLAN_DOMAIN_LIMIT_REACHED') {
+                state.quota = { planCode: quota.plan, used: quota.used, limit: quota.limit, remaining: quota.remaining };
+                text('peDomainError', `Your ${quota.plan || 'current'} subscription allows ${quota.limit} account domains. You have already registered ${quota.used}. You can assign an existing domain or upgrade your subscription.`);
+                window.AskPearlsEntitlements?.publishQuotaError?.(error);
+            } else {
+                text('peDomainError', error.message || 'Failed to save domain.');
+            }
+        } finally {
+            state.domainBusy = false;
+            if (isActive()) renderDomains();
+        }
     }
     async function deleteDomain (domain) {
         const url = domainUrl();
@@ -162,7 +196,7 @@
             await loadDomains();
             toast('Domain removed.');
         } catch (error) { toast(error.message || 'Failed to remove domain.'); }
-        finally { state.domainBusy = false; }
+        finally { state.domainBusy = false; if (isActive()) renderDomains(); }
     }
     const dnsPanels = new Map();
     function dnsPanel (domain, dns, expires) {
@@ -214,7 +248,7 @@
                 toast(result.message || 'DNS verification checked.');
             }
         } catch (error) { toast(error.message || 'Verification request failed.'); }
-        finally { state.domainBusy = false; if (button?.isConnected) { button.disabled = false; button.textContent = button.dataset.originalText; } }
+        finally { state.domainBusy = false; if (button?.isConnected) { button.disabled = false; button.textContent = button.dataset.originalText; } if (isActive()) renderDomains(); }
     }
     function renderDomains () {
         const list = $('peDomainList'); if (!list) return;
@@ -255,7 +289,13 @@
         if ($('peDomainEmpty')) $('peDomainEmpty').hidden = count !== 0;
         list.hidden = count === 0;
         const add = root.querySelector('.pe-add-domain');
-        if (add) add.disabled = !state.selected || state.domainBusy || (state.quota && state.quota.remaining === 0);
+        if (add) {
+            add.disabled = !state.selected || state.domainBusy;
+            const limitReached = state.quota?.limit != null && state.quota.used >= state.quota.limit;
+            add.title = limitReached
+                ? 'Domain allowance reached. You can still assign an existing account domain.'
+                : 'Add an allowed domain.';
+        }
     }
     function updateChecklist () {
         const done = checkboxes.filter(x => x.checked).length;
@@ -266,7 +306,8 @@
     root.querySelectorAll('[data-pe-platform]').forEach(btn => btn.addEventListener('click', () => renderPlatform(btn.dataset.pePlatform)));
     $('peWidgetSelect')?.addEventListener('change', e => {
         state.selected = state.widgets.find(w => keyOf(w) === e.target.value) || null;
-        dnsPanels.clear(); renderStatus(); renderCode(); loadDomains(); checkboxes.forEach(x => x.checked = false); updateChecklist();
+        state.domains = []; state.quota = null; text('peDomainError', '');
+        dnsPanels.clear(); renderDomains(); renderStatus(); renderCode(); loadDomains(); checkboxes.forEach(x => x.checked = false); updateChecklist();
     });
     $('pePublishBtn')?.addEventListener('click', publish);
     $('peCopyCode')?.addEventListener('click', copy);

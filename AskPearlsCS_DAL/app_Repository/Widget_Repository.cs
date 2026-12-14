@@ -187,18 +187,33 @@ public class Widget_Repository : IWidget_Repository
         return Ok(new { success = true, websites });
     }
 
-
-    public async Task<WidgetOperationResult> CreateWidgetAsync(string ownerUserTokenId, CreateWidgetRequest? request)
+    public async Task<WidgetOperationResult> CreateWidgetAsync(
+        string ownerUserTokenId,
+        CreateWidgetRequest? request)
     {
+        // ---------------------------------------------------------
+        // 1. Validate owner and request
+        // ---------------------------------------------------------
+
+        if (string.IsNullOrWhiteSpace(ownerUserTokenId) ||
+            ownerUserTokenId.Trim() == "0")
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = "A valid portal account is required."
+            });
+        }
+
         if (request is null ||
-    string.IsNullOrWhiteSpace(request.Name) ||
-    request.Name.Trim().Length > 100 ||
-    request.Type != "decision" ||
-    string.IsNullOrWhiteSpace(request.Title) ||
-    request.Title.Trim().Length > 120 ||
-    request.Description?.Length > 500 ||
-    (string.IsNullOrWhiteSpace(request.WebsiteTokenId) &&
-     string.IsNullOrWhiteSpace(request.WebsiteAddress)))
+            string.IsNullOrWhiteSpace(request.Name) ||
+            request.Name.Trim().Length > 100 ||
+            request.Type != "decision" ||
+            string.IsNullOrWhiteSpace(request.Title) ||
+            request.Title.Trim().Length > 120 ||
+            request.Description?.Length > 500 ||
+            (string.IsNullOrWhiteSpace(request.WebsiteTokenId) &&
+             string.IsNullOrWhiteSpace(request.WebsiteAddress)))
         {
             return BadRequest(new
             {
@@ -207,124 +222,312 @@ public class Widget_Repository : IWidget_Repository
             });
         }
 
+        // ---------------------------------------------------------
+        // 2. Begin serializable transaction
+        // ---------------------------------------------------------
+
+        await using var transaction =
+            await _dbContext.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable);
+
+        // ---------------------------------------------------------
+        // 3. Validate subscription widget entitlement
+        // ---------------------------------------------------------
+
+        var entitlementRepository =
+            new Subscription_Repository(_dbContext);
+
+        var quota = await entitlementRepository
+            .CheckEntitlementAsync(
+                ownerUserTokenId,
+                "widgets");
+
+        if (!quota.Allowed)
+        {
+            return Conflict(new
+            {
+                success = false,
+                code = "PLAN_WIDGET_LIMIT_REACHED",
+                message = "Your subscription widget limit has been reached. Please upgrade your subscription to create additional widgets.",
+                resource = "widgets",
+                plan = quota.PlanCode,
+                used = quota.Used,
+                limit = quota.Limit,
+                remaining = quota.Remaining,
+                upgradeRequired = true
+            });
+        }
+
+        // ---------------------------------------------------------
+        // 4. Find or create target website
+        // ---------------------------------------------------------
+
         AskpearlsPortalUserWebsiteList? website = null;
+
         if (!string.IsNullOrWhiteSpace(request.WebsiteTokenId))
         {
-            website = await _dbContext.AskpearlsPortalUserWebsiteLists.FirstOrDefaultAsync(x =>
-                x.WebsiteTokenId == request.WebsiteTokenId && x.OwnerUserTokenId == ownerUserTokenId &&
-                x.IsActive == true && x.IsVisible == true);
+            website = await _dbContext
+                .AskpearlsPortalUserWebsiteLists
+                .FirstOrDefaultAsync(x =>
+                    x.WebsiteTokenId == request.WebsiteTokenId &&
+                    x.OwnerUserTokenId == ownerUserTokenId &&
+                    x.IsActive == true &&
+                    x.IsVisible == true);
+
             if (website is null)
-                return BadRequest(new { success = false, message = "Choose a website belonging to the current portal account." });
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Choose a website belonging to the current portal account."
+                });
+            }
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(request.WebsiteAddress) || request.WebsiteAddress.Length > 250 ||
-                !Uri.TryCreate(request.WebsiteAddress, UriKind.Absolute, out var siteUri) ||
-                siteUri.Scheme is not ("http" or "https") || string.IsNullOrWhiteSpace(siteUri.Host))
-                return BadRequest(new { success = false, message = "Enter a valid website address beginning with http:// or https://." });
-            website = await _dbContext.AskpearlsPortalUserWebsiteLists.FirstOrDefaultAsync(x =>
-                x.OwnerUserTokenId == ownerUserTokenId && x.WebsiteAddress == request.WebsiteAddress &&
-                x.IsActive == true && x.IsVisible == true);
+            if (string.IsNullOrWhiteSpace(request.WebsiteAddress) ||
+                request.WebsiteAddress.Length > 250 ||
+                !Uri.TryCreate(
+                    request.WebsiteAddress,
+                    UriKind.Absolute,
+                    out var siteUri) ||
+                siteUri.Scheme is not ("http" or "https") ||
+                string.IsNullOrWhiteSpace(siteUri.Host))
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "Enter a valid website address beginning with http:// or https://."
+                });
+            }
+
+            website = await _dbContext
+                .AskpearlsPortalUserWebsiteLists
+                .FirstOrDefaultAsync(x =>
+                    x.OwnerUserTokenId == ownerUserTokenId &&
+                    x.WebsiteAddress == request.WebsiteAddress &&
+                    x.IsActive == true &&
+                    x.IsVisible == true);
+
             if (website is null)
             {
                 website = new AskpearlsPortalUserWebsiteList
                 {
                     RowViewTokenId = Guid.NewGuid(),
                     RowDataTokenId = Guid.NewGuid().ToString("N"),
+
                     AccountType = "portal",
                     OwnerUserTokenId = ownerUserTokenId,
+
                     WebsiteTokenId = Guid.NewGuid().ToString("N"),
-                    WebsiteName = string.IsNullOrWhiteSpace(request.WebsiteName) ? siteUri.Host : request.WebsiteName.Trim(),
+
+                    WebsiteName =
+                        string.IsNullOrWhiteSpace(request.WebsiteName)
+                            ? siteUri.Host
+                            : request.WebsiteName.Trim(),
+
                     WebsiteAddress = request.WebsiteAddress.Trim(),
+
                     ActiveStatus = "active",
+
                     IsNew = true,
                     IsActive = true,
                     IsVisible = true,
+
                     CreatedAtUtc = DateTime.UtcNow,
                     UpdatedAtUtc = DateTime.UtcNow
                 };
-                _dbContext.AskpearlsPortalUserWebsiteLists.Add(website);
+
+                _dbContext
+                    .AskpearlsPortalUserWebsiteLists
+                    .Add(website);
             }
         }
 
+        // ---------------------------------------------------------
+        // 5. Generate widget identifiers
+        // ---------------------------------------------------------
+
         var now = DateTime.UtcNow;
+
         var widgetToken = Guid.NewGuid().ToString("N");
+
         var publicKey = "pk_" + Guid.NewGuid().ToString("N");
+
         var versionToken = Guid.NewGuid().ToString("N");
+
+        // ---------------------------------------------------------
+        // 6. Create widget entity
+        // ---------------------------------------------------------
+
         var widget = new AskpearlsPortalUserWebsiteWidgetList
         {
             RowViewTokenId = Guid.NewGuid(),
             RowDataTokenId = Guid.NewGuid().ToString("N"),
+
             AccountType = website.AccountType,
+
             OwnerUserTokenId = ownerUserTokenId,
             OwnerMobileNumberTokenId = website.OwnerMobileNumberTokenId,
+
             OrganizationTokenId = website.OrganizationTokenId,
             CompanyTokenId = website.CompanyTokenId,
             CompanyName = website.CompanyName,
+
             WidgetTokenId = widgetToken,
             WidgetCode = "decisionos",
             WidgetType = "decision",
+
             WidgetName = request.Name.Trim(),
             WidgetTitle = request.Title.Trim(),
-            WidgetDescription = (request.Description ?? string.Empty).Trim(),
+            WidgetDescription =
+                (request.Description ?? string.Empty).Trim(),
+
             WebsiteTokenId = website.WebsiteTokenId,
             WebsiteName = website.WebsiteName,
             WebsiteAddress = website.WebsiteAddress,
+
             WidgetPublicKey = publicKey,
+
             WidgetStatusCode = "draft",
             WidgetStatusText = "draft",
             WidgetStatus = "draft",
+
             WidgetPublishedVersion = "0",
+
             ActiveStatus = "pending",
+
             IsNew = true,
             IsActive = true,
             IsVisible = true
         };
+
+        // ---------------------------------------------------------
+        // 7. Create default widget design
+        // ---------------------------------------------------------
+
         var design = new WidgetDesignDraftRequest(
-            "#0DA88B", "#FFFFFF", "#17212B", "Inter, Arial, sans-serif", 14, 12, true, 360,
-            "bottom-right", "rounded", request.Title.Trim(), (request.Description ?? string.Empty).Trim(),
-            "Get started", "Powered by AskPearls", "custom");
+            "#0DA88B",
+            "#FFFFFF",
+            "#17212B",
+            "Inter, Arial, sans-serif",
+            14,
+            12,
+            true,
+            360,
+            "bottom-right",
+            "rounded",
+            request.Title.Trim(),
+            (request.Description ?? string.Empty).Trim(),
+            "Get started",
+            "Powered by AskPearls",
+            "custom"
+        );
+
+        // ---------------------------------------------------------
+        // 8. Create initial widget version
+        // ---------------------------------------------------------
+
         var version = new AskpearlsPortalUserWebsiteWidgetVersionList
         {
             RowViewTokenId = Guid.NewGuid(),
             RowDataTokenId = Guid.NewGuid().ToString("N"),
+
             AccountType = widget.AccountType,
+
             OwnerUserTokenId = widget.OwnerUserTokenId,
             OwnerMobileNumberTokenId = widget.OwnerMobileNumberTokenId,
+
             OrganizationTokenId = widget.OrganizationTokenId,
             CompanyTokenId = widget.CompanyTokenId,
             CompanyName = widget.CompanyName,
+
             WidgetTokenId = widgetToken,
+
             WebsiteTokenId = website.WebsiteTokenId,
             WebsiteName = website.WebsiteName,
+
             WidgetPublicKey = publicKey,
+
             WidgetVersionTokenId = versionToken,
             WidgetVersionNumber = "1",
-            WidgetConfigurationJson = JsonSerializer.Serialize(design),
+
+            WidgetConfigurationJson =
+                JsonSerializer.Serialize(design),
+
             WidgetStatusCode = "draft",
             WidgetStatusText = "draft",
             WidgetStatus = "draft",
+
             ActiveStatus = "pending",
+
             IsNew = true,
             IsActive = true,
             IsVisible = true,
+
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
-        _dbContext.AskpearlsPortalUserWebsiteWidgetLists.Add(widget);
-        _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists.Add(version);
+
+        // ---------------------------------------------------------
+        // 9. Save widget and initial version
+        // ---------------------------------------------------------
+
+        _dbContext
+            .AskpearlsPortalUserWebsiteWidgetLists
+            .Add(widget);
+
+        _dbContext
+            .AskpearlsPortalUserWebsiteWidgetVersionLists
+            .Add(version);
+
         await _dbContext.SaveChangesAsync();
+
+        // ---------------------------------------------------------
+        // 10. Commit transaction
+        // ---------------------------------------------------------
+
+        await transaction.CommitAsync();
+
+        // ---------------------------------------------------------
+        // 11. Calculate updated subscription usage
+        // ---------------------------------------------------------
+
+        var updatedUsed = quota.Used + 1;
+
+        long? updatedRemaining = quota.Limit.HasValue
+            ? Math.Max(0L, quota.Limit.Value - updatedUsed)
+            : null;
+
+        // ---------------------------------------------------------
+        // 12. Return successful creation response
+        // ---------------------------------------------------------
+
         return Created($"/api/widgets/{publicKey}", new
         {
             success = true,
+
             publicKey,
+
             name = widget.WidgetName,
+
             status = "draft",
+
             versionNumber = version.WidgetVersionNumber,
-            websiteTokenId = website.WebsiteTokenId
+
+            websiteTokenId = website.WebsiteTokenId,
+
+            quota = new
+            {
+                resource = "widgets",
+                plan = quota.PlanCode,
+                used = updatedUsed,
+                limit = quota.Limit,
+                remaining = updatedRemaining,
+                isUnlimited = !quota.Limit.HasValue
+            }
         });
     }
-
 
     public async Task<WidgetOperationResult> UpdateWidgetBasicsAsync(
         string ownerUserTokenId,
