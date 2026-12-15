@@ -1,0 +1,77 @@
+.ap-widget-action-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    margin: 12px 0 16px;
+    border: 1px solid var(--bs-border-color, #dce9e2);
+    border-radius: 12px;
+    background: var(--bs-tertiary-bg, transparent);
+    color: var(--bs-body-color, inherit);
+}
+.ap-widget-action-bar > .bi { color: #16a085; font-size: 1.5rem; flex-shrink: 0; }
+.ap-widget-action-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ap-widget-action-copy strong { font-size: 1rem; font-weight: 650; }
+.ap-widget-action-copy span { font-size: .875rem; color: inherit; opacity: .78; }
+.ap-widget-action-button { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+.ap-widget-action-button:disabled { cursor: not-allowed; }
+@media (max-width: 767px) {
+    .ap-widget-action-bar { flex-wrap: wrap; padding: 14px; gap: 12px; }
+    .ap-widget-action-copy { flex-basis: calc(100% - 48px); }
+    .ap-widget-action-button { width: 100%; }
+}
+
+/* Portal theme follows html.dark-theme, not Bootstrap's theme variables. */
+.ap-widget-action-bar { background: #f6f8f8; color: #172e27; border-color: #dce9e2; }
+.ap-widget-action-bar .ap-widget-action-copy strong { color: inherit; }
+.ap-widget-action-bar .ap-widget-action-copy span { color: inherit; opacity: .85; }
+html.dark-theme .ap-widget-action-bar,
+html[data-theme="dark"] .ap-widget-action-bar,
+html[data-bs-theme="dark"] .ap-widget-action-bar {
+    background: #11231e !important;
+    color: #f4faf7 !important;
+    border-color: #30483f !important;
+}
+.ap-widget-action-bar .ap-widget-action-button { color: #fff; }
+.ap-widget-action-bar .ap-widget-action-button .bi { color: inherit; }
+
+/* Keep the existing mobile header action visible whenever its group is shown. */
+body > header.header .header-actions-mobile > a.ap-new-widget-mobile {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 !important;
+    border-radius: 7px;
+    background: #008f80 !important;
+    color: #fff !important;
+    text-decoration: none;
+}
+body > header.header .header-actions-mobile > a.ap-new-widget-mobile .bi {
+    color: #fff !important;
+    font-size: 18px;
+    line-height: 1;
+}
+
+
+/* ==================================================
+   GLOBAL NEW WIDGET HEADER BUTTON
+   Light + Dark Themes | Desktop + Mobile
+   ================================================== */
+
+body > header.header .ap-new-widget-header,
+body > header.header .ap-new-widget-header:hover,
+body > header.header .ap-new-widget-header:focus,
+body > header.header .ap-new-widget-header:active {
+    color: #ffffff !important;
+}
+
+    body > header.header .ap-new-widget-header i,
+    body > header.header .ap-new-widget-header i::before,
+    body > header.header .ap-new-widget-header span {
+        color: #ffffff !important;
+        opacity: 1 !important;
+    }

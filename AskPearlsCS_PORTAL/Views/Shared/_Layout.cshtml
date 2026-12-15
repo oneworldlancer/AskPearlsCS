@@ -32,7 +32,7 @@
 
  *@
 
-    <title>:: AskPearls ::</title>
+    <title>:: AskPearls™ ::</title>
     <meta name="description" content="">
     <meta name="keywords" content="">
 
@@ -95,6 +95,11 @@
     <link href="~/app_css/app_table_css.css" rel="stylesheet" />
     <link href="~/app_css/app_menu_sidebar_css.css" rel="stylesheet" />
    
+     
+    <link rel="stylesheet"
+          href="~/app_css/app_widget_action_bar_css.css"
+          asp-append-version="true" />
+
 
 
     <style>
@@ -233,7 +238,7 @@
 
         <div class="header-right">
             <div class="header-actions-desktop">
-                <a href="/Dashboard/WidgetBuilder" class="ap-new-widget-header" aria-label="Create New Widget" title="Create New Widget"><i class="bi bi-plus-lg" aria-hidden="true"></i><span>New Widget</span></a>
+                <a href="#" data-page="widget-builder" data-widget-builder-create="" class="ap-new-widget-header" aria-label="Create New Widget" title="Create New Widget"><i class="bi bi-plus-lg" aria-hidden="true"></i><span>New Widget</span></a>
                 <div class="header-action-wrap dropdown lang-dropdown d-none">
                     <button class="header-action dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Language">
                         <img src="../MemberView/assets/flag/us.png" alt="EN" class="lang-flag">
@@ -466,7 +471,7 @@
             </div>
 
             <div class="header-actions-mobile">
-                <a href="/Dashboard/WidgetBuilder" class="ap-new-widget-header ap-new-widget-mobile" aria-label="Create New Widget" title="Create New Widget"><i class="bi bi-plus-lg" aria-hidden="true"></i></a>
+                <a href="#" data-page="widget-builder" data-widget-builder-create="" class="ap-new-widget-header ap-new-widget-mobile" aria-label="Create New Widget" title="Create New Widget"><i class="bi bi-plus-lg" aria-hidden="true"></i></a>
                 <button class="header-action search-toggle" title="Search">
                     <i class="bi bi-search"></i>
                 </button>
@@ -716,7 +721,7 @@
 
 </style>
 
-    <aside id="askPearlsSidebar" class="sidebar ap-sidebar" style="margin-bottom:66px;-ms-overflow-style: none;scrollbar-width: none;border-bottom-right-radius:10px;border-top-right-radius:10px;">
+    <aside id="askPearlsSidebar" class="sidebar ap-sidebar" style="margin-bottom:46px;-ms-overflow-style: none;scrollbar-width: none;border-bottom-right-radius:10px;border-top-right-radius:10px;">
 
         <!-- Scrollable sidebar content -->
         <div class="ap-sidebar-scroll">
@@ -1782,6 +1787,8 @@
         asp-append-version="true">
 </script>
 
+<script src="~/app_js/app_widget_action_bar_js.js"
+        asp-append-version="true"></script>
 </body>
 
 </html>

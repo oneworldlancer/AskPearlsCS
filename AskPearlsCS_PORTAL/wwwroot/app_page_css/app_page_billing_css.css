@@ -30,3 +30,35 @@
 .ap-billing-page .ap-billing-plan.is-current {border:2px solid var(--ap-primary);}
 .ap-billing-page .ap-billing-plans-intro {text-align:left;padding:0;}
 .ap-billing-page .ap-billing-plan-grid:empty {display:none;}
+
+
+
+
+/* =========================================================
+   PLANS & PRICING
+   Equal card heights and aligned action buttons
+   ========================================================= */
+
+.ap-billing-page .ap-billing-plan-grid {
+    align-items: stretch;
+}
+
+.ap-billing-page .ap-billing-plan {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+    /* Keep plan descriptions aligned */
+    .ap-billing-page .ap-billing-plan > p {
+        min-height: 3.2em;
+    }
+
+    /* Push all plan action buttons to the bottom */
+    .ap-billing-page .ap-billing-plan > button {
+        margin-top: auto;
+        width: 100%;
+        min-height: 42px;
+        flex-shrink: 0;
+    }

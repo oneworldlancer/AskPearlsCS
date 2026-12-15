@@ -141,6 +141,7 @@
     }
 
     function updateSaveButton () {
+        updateActionBar();
         [ el.save, el.saveBottom ].filter(Boolean).forEach(button => {
             button.disabled = state.busy || !state.dirty ||
                 (!state.creating && (!state.key || !state.configurationReady));
@@ -154,6 +155,61 @@
                 state.busy ? " Saving..." : " Save Draft"
             ));
         });
+    }
+
+    let actionBar = null;
+    let widgetQuota = null;
+    let justCreated = false;
+    let previousKey = "";
+    let quotaRequest = 0;
+
+    function quotaReached () {
+        return widgetQuota?.limit != null && Number(widgetQuota.used) >= Number(widgetQuota.limit);
+    }
+
+    function updateActionBar () {
+        const mode = state.creating ? "creating" : quotaReached() ? "limit" :
+            state.dirty ? "dirty" : justCreated ? "saved" : state.key ? "selected" : "empty";
+        actionBar?.render(mode, state.busy);
+    }
+
+    async function refreshActionQuota () {
+        const request = ++quotaRequest;
+        try {
+            const quota = await window.AskPearlsWidgetActionBar?.getWidgetQuota();
+            if (root.isConnected && request === quotaRequest && quota) {
+                widgetQuota = quota;
+                updateActionBar();
+            }
+        } catch (error) {
+            console.warn("Widget action quota refresh failed:", error);
+        }
+    }
+
+    function allowDiscard () {
+        return !state.dirty || window.confirm("Discard unsaved widget changes?");
+    }
+
+    async function handleWidgetAction (mode) {
+        if (state.busy || !allowDiscard()) return;
+        if (mode === "limit") {
+            const link = document.querySelector('#askPearlsSidebar [data-page="subscription-plans"]');
+            if (link) link.click();
+            else message("Open Subscription & Billing → Plans & Pricing to upgrade.");
+            return;
+        }
+        if (mode === "creating") {
+            const key = previousKey;
+            previousKey = "";
+            justCreated = false;
+            selectionMode();
+            if (key) await selectWidget(key);
+            return;
+        }
+        previousKey = state.key;
+        justCreated = false;
+        createMode();
+        root.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     const lockedInputs = new Map();
@@ -712,6 +768,8 @@
     }
 
     function selectionMode () {
+        justCreated = false;
+        storageSet(STORAGE_KEY, "");
         state.creating = false;
         state.key = "";
         state.loadedDesign = null;
@@ -909,6 +967,7 @@
 
     async function selectWidget (key) {
         if (state.busy) return;
+        justCreated = false;
 
         if (!key) {
             selectionMode();
@@ -1192,6 +1251,8 @@
                 const quota = result?.quota || created?.quota;
 
                 if (quota) {
+                    ++quotaRequest;
+                    widgetQuota = quota;
                     window.AskPearlsEntitlements
                         ?.publishQuotaUpdate(quota);
                 }
@@ -1311,6 +1372,7 @@
                 state.widgets.push(savedWidget);
             }
 
+            if (createdKey) justCreated = true;
             savedWidget.name = value(el.name);
             syncDraftVersion(
                 savedWidget,
@@ -1326,6 +1388,8 @@
                     ? "Widget created and draft saved successfully."
                     : "Widget draft saved successfully."
             );
+
+            void refreshActionQuota();
 
             // Reveal the selected widget and updated version after every successful save.
             requestAnimationFrame(() => {
@@ -1355,6 +1419,8 @@
                 !createdKey &&
                 quota?.code === "PLAN_WIDGET_LIMIT_REACHED"
             ) {
+                ++quotaRequest;
+                widgetQuota = quota;
                 setIndicator(
                     "Widget limit reached",
                     false
@@ -1441,12 +1507,15 @@
 
         el.select?.addEventListener(
             "change",
-            () => selectWidget(el.select.value)
+            () => {
+                const key = el.select.value;
+                if (!allowDiscard()) { renderWidgetOptions(); return; }
+                void selectWidget(key);
+            }
         );
 
         el.createButton?.addEventListener("click", () => {
-            if (state.busy) return;
-            createMode();
+            void handleWidgetAction(quotaReached() ? "limit" : "selected");
         });
 
         const inputs = [
@@ -1493,6 +1562,8 @@
     // =====================================================
 
     async function initialize () {
+        actionBar = window.AskPearlsWidgetActionBar?.mount(root, handleWidgetAction);
+        void refreshActionQuota();
         installCustomColors();
         bindEvents();
         setStep(0);
@@ -1522,13 +1593,13 @@
                     legacyMode === "edit"
                 );
 
+            setBusy(true);
+            try { await loadWidgets(); } finally { setBusy(false); }
+
             if (explicitCreate) {
                 createMode();
                 return;
             }
-
-            setBusy(true);
-            try { await loadWidgets(); } finally { setBusy(false); }
 
             if (explicitEdit) {
                 const requestedKey = routeKey || legacyKey;
