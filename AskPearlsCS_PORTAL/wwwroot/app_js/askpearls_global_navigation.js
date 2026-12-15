@@ -1,4 +1,4 @@
-﻿// Replace your existing setActiveSidebarItem / loadPortalSection / sidebar click block.
+// Replace your existing setActiveSidebarItem / loadPortalSection / sidebar click block.
 // Keep this inside the same script scope where your existing navigation is defined.
 let apSectionRequest = null;
 function setActiveSidebarItem (section) {
@@ -18,7 +18,7 @@ function setActiveSidebarItem (section) {
         bootstrap.Collapse.getOrCreateInstance(collapse, { toggle: false }).show();
     }
 }
-function loadPortalSection (section) {
+function loadPortalSection (section, options = {}) {
     if (!section) return;
     if (apSectionRequest && apSectionRequest.readyState !== 4) {
         apSectionRequest.abort();
@@ -28,6 +28,10 @@ function loadPortalSection (section) {
         type: "GET",
         data: { section },
         success: function (html) {
+            if (section === "widget-builder" && options.create === true) {
+                localStorage.setItem("askpearls.widgetBuilderMode", "create");
+                localStorage.removeItem("askpearls.activeWidgetPublicKey");
+            }
             $("#apMainContent").html(html);
             setActiveSidebarItem(section);
             $("#apMainContent").stop(true).scrollTop(0);
@@ -43,8 +47,11 @@ function loadPortalSection (section) {
     });
 }
 window.loadPortalSection = loadPortalSection;
-$(document).off("click.apSidebarNav", "#askPearlsSidebar .ap-nav-link[data-page]")
-    .on("click.apSidebarNav", "#askPearlsSidebar .ap-nav-link[data-page]", function (e) {
+const apNavigationSelector = '#askPearlsSidebar .ap-nav-link[data-page], #apMainContent [data-page], header.header [data-page][data-widget-builder-create]';
+$(document).off("click.apPortalNav", apNavigationSelector)
+    .on("click.apPortalNav", apNavigationSelector, function (e) {
         e.preventDefault();
-        loadPortalSection($(this).attr("data-page"));
+        const section = $(this).attr("data-page");
+        const create = section === "widget-builder" && this.hasAttribute("data-widget-builder-create");
+        loadPortalSection(section, { create });
     });

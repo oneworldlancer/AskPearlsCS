@@ -1,4 +1,4 @@
-﻿@using AskPearlsCS_DOMAIN.app_Service
+@using AskPearlsCS_DOMAIN.app_Service
 @{
     // ViewData["Title"] = "Home Page";
     Layout = null;
@@ -1570,81 +1570,8 @@
 <script>
 
 
-    function setActiveSidebarItem_xxx1 (section) {
-        const $links = $("#askPearlsSidebar .ap-nav-link");
+    // Portal navigation is handled by askpearls_global_navigation.js.
 
-        const $matchingLink = $links.filter(function () {
-            return $(this).attr("data-page") === section;
-        }).first();
-
-        if (!$matchingLink.length) {
-            console.warn("No sidebar item found for section:", section);
-            return;
-        }
-
-        $links.removeClass("active").removeAttr("aria-current");
-        $matchingLink.addClass("active").attr("aria-current", "page");
-    }
-
-    function loadPortalSection_xxx1 (section) {
-        if (!section) {
-            console.warn("No data-page attribute found.");
-            return;
-        }
-
-        console.log("Loading portal section:", section);
-
-        $.ajax({
-            url: "/Dashboard/LoadSection",
-            type: "GET",
-            data: { section: section },
-
-            success: function (html) {
-                $("#apMainContent").html(html);
-                setActiveSidebarItem(section);
-
-                $("#apMainContent").stop().animate(
-                    { scrollTop: 0 },
-                    1000
-                );
-            },
-
-            error: function (xhr) {
-                console.error(
-                    "Section loading failed:",
-                    section,
-                    xhr.status,
-                    xhr.responseText
-                );
-
-                alert("Unable to load this Dashboard section. Check the browser console.");
-            }
-        });
-    }
-
-    // Sidebar menu clicks
-    $(document).on("click", "#askPearlsSidebar .ap-nav-link", function (e) {
-        e.preventDefault();
-        loadPortalSection($(this).attr("data-page"));
-    });
-
-
-    // Buttons and links inside the loaded page
-    $(document).on("click", "#apMainContent [data-page]", function (e) {
-        e.preventDefault();
-
-        const section = $(this).attr("data-page");
-
-        if (section === "widget-builder" &&
-            $(this).is("[data-widget-builder-create]")) {
-            localStorage.setItem("askpearls.widgetBuilderMode", "create");
-            localStorage.removeItem("askpearls.activeWidgetPublicKey");
-        }
-
-        loadPortalSection(section);
-    });
-
-        
     (function () {
         'use strict';
 

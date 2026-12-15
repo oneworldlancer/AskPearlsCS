@@ -9,22 +9,77 @@
     background: var(--bs-tertiary-bg, transparent);
     color: var(--bs-body-color, inherit);
 }
-.ap-widget-action-bar > .bi { color: #16a085; font-size: 1.5rem; flex-shrink: 0; }
-.ap-widget-action-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.ap-widget-action-copy strong { font-size: 1rem; font-weight: 650; }
-.ap-widget-action-copy span { font-size: .875rem; color: inherit; opacity: .78; }
-.ap-widget-action-button { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
-.ap-widget-action-button:disabled { cursor: not-allowed; }
+
+    .ap-widget-action-bar > .bi {
+        color: #16a085;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+.ap-widget-action-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+    .ap-widget-action-copy strong {
+        font-size: 1rem;
+        font-weight: 650;
+    }
+
+    .ap-widget-action-copy span {
+        font-size: .875rem;
+        color: inherit;
+        opacity: .78;
+    }
+
+.ap-widget-action-button {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+}
+
+    .ap-widget-action-button:disabled {
+        cursor: not-allowed;
+    }
+
 @media (max-width: 767px) {
-    .ap-widget-action-bar { flex-wrap: wrap; padding: 14px; gap: 12px; }
-    .ap-widget-action-copy { flex-basis: calc(100% - 48px); }
-    .ap-widget-action-button { width: 100%; }
+    .ap-widget-action-bar {
+        flex-wrap: wrap;
+        padding: 14px;
+        gap: 12px;
+    }
+
+    .ap-widget-action-copy {
+        flex-basis: calc(100% - 48px);
+    }
+
+    .ap-widget-action-button {
+        width: 100%;
+    }
 }
 
 /* Portal theme follows html.dark-theme, not Bootstrap's theme variables. */
-.ap-widget-action-bar { background: #f6f8f8; color: #172e27; border-color: #dce9e2; }
-.ap-widget-action-bar .ap-widget-action-copy strong { color: inherit; }
-.ap-widget-action-bar .ap-widget-action-copy span { color: inherit; opacity: .85; }
+.ap-widget-action-bar {
+    background: #f6f8f8;
+    color: #172e27;
+    border-color: #dce9e2;
+}
+
+    .ap-widget-action-bar .ap-widget-action-copy strong {
+        color: inherit;
+    }
+
+    .ap-widget-action-bar .ap-widget-action-copy span {
+        color: inherit;
+        opacity: .85;
+    }
+
 html.dark-theme .ap-widget-action-bar,
 html[data-theme="dark"] .ap-widget-action-bar,
 html[data-bs-theme="dark"] .ap-widget-action-bar {
@@ -32,8 +87,14 @@ html[data-bs-theme="dark"] .ap-widget-action-bar {
     color: #f4faf7 !important;
     border-color: #30483f !important;
 }
-.ap-widget-action-bar .ap-widget-action-button { color: #fff; }
-.ap-widget-action-bar .ap-widget-action-button .bi { color: inherit; }
+
+.ap-widget-action-bar .ap-widget-action-button {
+    color: #fff;
+}
+
+    .ap-widget-action-bar .ap-widget-action-button .bi {
+        color: inherit;
+    }
 
 /* Keep the existing mobile header action visible whenever its group is shown. */
 body > header.header .header-actions-mobile > a.ap-new-widget-mobile {
@@ -50,28 +111,126 @@ body > header.header .header-actions-mobile > a.ap-new-widget-mobile {
     color: #fff !important;
     text-decoration: none;
 }
-body > header.header .header-actions-mobile > a.ap-new-widget-mobile .bi {
-    color: #fff !important;
-    font-size: 18px;
-    line-height: 1;
-}
 
-
-/* ==================================================
-   GLOBAL NEW WIDGET HEADER BUTTON
-   Light + Dark Themes | Desktop + Mobile
-   ================================================== */
-
-body > header.header .ap-new-widget-header,
-body > header.header .ap-new-widget-header:hover,
-body > header.header .ap-new-widget-header:focus,
-body > header.header .ap-new-widget-header:active {
-    color: #ffffff !important;
-}
-
-    body > header.header .ap-new-widget-header i,
-    body > header.header .ap-new-widget-header i::before,
-    body > header.header .ap-new-widget-header span {
-        color: #ffffff !important;
-        opacity: 1 !important;
+    body > header.header .header-actions-mobile > a.ap-new-widget-mobile .bi {
+        color: #fff !important;
+        font-size: 18px;
+        line-height: 1;
     }
+
+/* Header icon contrast in both themes. */
+body > header.header .ap-new-widget-header,
+body > header.header .ap-new-widget-header .bi,
+body > header.header .ap-new-widget-header .bi::before {
+    color: #fff !important;
+    opacity: 1 !important;
+}
+/* Dashboard workspace actions: stack with equal widths and spacing. */
+@media (max-width: 767.98px) {
+    .page-dashboard .card :has(> [data-widget-builder-create]):has(> [data-page="widgets"]) {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+    }
+
+        .page-dashboard .card :has(> [data-widget-builder-create]):has(> [data-page="widgets"]) > :is([data-widget-builder-create], [data-page="widgets"]) {
+            display: inline-flex !important;
+            justify-content: center;
+            align-items: center;
+            width: 100% !important;
+            min-height: 44px;
+            margin: 0 !important;
+            box-sizing: border-box;
+        }
+}
+
+/* Compact header: keep all four controls in normal flow. */
+@media (max-width: 575.98px) {
+    body > header.header {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 6px !important;
+        padding-inline: 8px !important;
+    }
+
+        body > header.header .header-left {
+            display: flex !important;
+            flex: 1 1 0 !important;
+            min-width: 0 !important;
+            width: auto !important;
+            gap: 6px !important;
+            align-items: center !important;
+        }
+
+            body > header.header .header-left > .ap-uniform-brand {
+                flex: 1 1 auto !important;
+                min-width: 0 !important;
+                width: auto !important;
+                overflow: hidden;
+                gap: 5px !important;
+            }
+
+        body > header.header .ap-uniform-brand > img {
+            width: 34px !important;
+            height: 34px !important;
+            object-fit: contain;
+            flex: 0 0 34px !important;
+        }
+
+        body > header.header .ap-uniform-copy {
+            min-width: 0 !important;
+        }
+
+        body > header.header .ap-uniform-name {
+            font-size: 18px !important;
+            white-space: nowrap;
+        }
+
+        body > header.header .ap-uniform-slogan {
+            font-size: 8px !important;
+            white-space: nowrap;
+        }
+
+        body > header.header .header-search-wrap {
+            display: none !important;
+        }
+
+        body > header.header .header-right {
+            flex: 0 0 auto !important;
+            width: auto !important;
+            min-width: 0 !important;
+        }
+
+        body > header.header .header-actions-desktop {
+            display: none !important;
+        }
+
+        body > header.header .header-actions-mobile {
+            display: flex !important;
+            align-items: center;
+            gap: 5px !important;
+        }
+
+            body > header.header .header-left > .sidebar-toggle,
+            body > header.header .header-actions-mobile > :is(a, button) {
+                position: static !important;
+                inset: auto !important;
+                transform: none !important;
+                margin: 0 !important;
+                flex: 0 0 32px !important;
+                width: 32px !important;
+                min-width: 32px !important;
+                height: 36px !important;
+                padding: 0 !important;
+                box-sizing: border-box;
+            }
+
+        body > header.header .header-left > .sidebar-toggle {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+        }
+}
