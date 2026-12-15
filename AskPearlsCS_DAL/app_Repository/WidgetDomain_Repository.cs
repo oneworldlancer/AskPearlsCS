@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -52,7 +52,12 @@ public sealed class WidgetDomain_Repository(DBContextModel db, IHttpClientFactor
     {
         if (!await Owns(owner, key)) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Widget not found." });
         var mapped = await (from m in Maps(owner, key) join d in Domains(owner) on m.DomainTokenId equals d.DomainTokenId orderby d.DomainNormalized select new DomainEntryDto(d.DomainNormalized!, d.DomainTokenId!, d.VerificationStatus ?? "pending", d.VerifiedAtUtc)).ToListAsync();
-        return R(WidgetOperationOutcome.Ok, new { success = true, domains = mapped, quota = await Quota(owner) });
+        var available = await Domains(owner).AsNoTracking()
+            .Where(d => !Maps(owner, key).Any(m => m.DomainTokenId == d.DomainTokenId))
+            .OrderBy(d => d.DomainNormalized)
+            .Select(d => new DomainEntryDto(d.DomainNormalized!, d.DomainTokenId!, d.VerificationStatus ?? "pending", d.VerifiedAtUtc))
+            .ToListAsync();
+        return R(WidgetOperationOutcome.Ok, new { success = true, domains = mapped, availableDomains = available, quota = await Quota(owner) });
     }
 
     public async Task<WidgetOperationResult> AddDomainAsync(

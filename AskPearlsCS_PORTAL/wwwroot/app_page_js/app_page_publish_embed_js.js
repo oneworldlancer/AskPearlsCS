@@ -12,7 +12,7 @@
     const scriptUrl = root.dataset.peScriptUrl || 'https://cdn.askpearls.com/app.widgets/widget.js';
     const apiOrigin = root.dataset.peApiOrigin || 'https://api.askpearls.com';
     const widgetBuilderUrl = '/Dashboard/WidgetBuilder';
-    const state = { widgets: [], selected: null, platform: 'html', publishing: false, loading: false, domains: [], domainBusy: false, quota: null };
+    const state = { widgets: [], selected: null, platform: 'html', publishing: false, loading: false, domains: [], availableDomains: [], domainLoading: false, domainBusy: false, quota: null };
     const platformInfo = {
         html: [ 'Custom HTML', 'HTML embed snippet', 'Copy your embed code', 'Copy the snippet below and add it to your website.', 'Paste the code into your website', 'Place the snippet before the closing body tag, then save your page.', 'Add the snippet once per website.' ],
         wordpress: [ 'WordPress', 'WordPress embed snippet', 'Copy your widget snippet', 'Use the standard embed snippet on WordPress.', 'Add the snippet to WordPress', 'Use a trusted custom-code plugin or your theme footer.', 'Back up your site before changing theme files.' ],
@@ -94,14 +94,16 @@
             if (!isActive()) return;
             state.selected = preferredKey ? state.widgets.find(w => keyOf(w) === preferredKey) || null : null;
             renderSelector(); renderStatus(); renderCode(); await loadDomains();
-        } catch (e) { console.error('[AskPearls Publish] Widget load failed:', e); if (!isActive()) return; state.widgets = []; state.selected = null; state.domains = []; renderDomains(); renderSelector(); toast(e.message || 'Unable to load widgets.'); }
+        } catch (e) { console.error('[AskPearls Publish] Widget load failed:', e); if (!isActive()) return; state.widgets = []; state.selected = null; state.domains = []; state.availableDomains = []; renderDomains(); renderSelector(); toast(e.message || 'Unable to load widgets.'); }
         finally { if (isActive()) { state.loading = false; renderStatus(); renderCode(); } }
     }
     async function publish () {
         const selected = state.selected;
         if (!selected || !hasDraft(selected) || state.publishing) return;
         const key = keyOf(selected);
-        if (!window.confirm(`Publish the saved draft for "${ nameOf(selected) }"? This will replace its live version.`)) return;
+        if (!window.AskPearlsUI?.confirm) { toast('Confirmation service unavailable. Reload the portal.'); return; }
+        const action = await window.AskPearlsUI.confirm({title:'Publish widget',message:`Publish the saved draft for "${nameOf(selected)}"? This will replace its live version.`,actions:[{id:'ok',label:'Publish Widget'},{id:'cancel',label:'Cancel'}]});
+        if (action !== 'ok' || !isActive() || keyOf(state.selected) !== key || state.publishing) return;
         state.publishing = true; renderStatus();
         try {
             const result = await request(`${ endpoint }/${ encodeURIComponent(key) }/publish`, { method: 'POST' });
@@ -135,17 +137,18 @@
     }
     async function loadDomains () {
         const url = domainUrl();
-        if (!url) { state.domains = []; state.quota = null; dnsPanels.clear(); renderDomains(); return; }
+        if (!url) { state.domains = []; state.availableDomains = []; state.quota = null; state.domainLoading = false; dnsPanels.clear(); renderDomains(); return; }
         const selectedKey = keyOf(state.selected);
+        state.domainLoading = true; renderDomains();
         try {
-            const data = await request(url);
+            const data = await request(url, { cache: "no-store" });
             if (keyOf(state.selected) !== selectedKey) return;
             state.domains = Array.isArray(data.domains) ? data.domains : [];
+            state.availableDomains = Array.isArray(data.availableDomains) ? data.availableDomains : [];
             state.quota = data.quota || null;
         } catch (error) {
-            if (keyOf(state.selected) === selectedKey) toast(error.message || 'Failed to load domains.');
-        }
-        renderDomains();
+            if (keyOf(state.selected) === selectedKey) { state.quota = null; state.availableDomains = []; toast(error.message || 'Failed to load domains.'); }
+        } finally { if (keyOf(state.selected) === selectedKey) { state.domainLoading = false; renderDomains(); } }
     }
     async function saveDomain (domain) {
         const url = domainUrl();
@@ -178,6 +181,7 @@
                 state.quota = { planCode: quota.plan, used: quota.used, limit: quota.limit, remaining: quota.remaining };
                 text('peDomainError', `Your ${quota.plan || 'current'} subscription allows ${quota.limit} account domains. You have already registered ${quota.used}. You can assign an existing domain or upgrade your subscription.`);
                 window.AskPearlsEntitlements?.publishQuotaError?.(error);
+                await showDomainLimit();
             } else {
                 text('peDomainError', error.message || 'Failed to save domain.');
             }
@@ -288,14 +292,36 @@
         text('peDomainListCount', state.quota ? `${ state.quota.used } / ${ state.quota.limit ?? 'Unlimited' } account domains` : String(count));
         if ($('peDomainEmpty')) $('peDomainEmpty').hidden = count !== 0;
         list.hidden = count === 0;
-        const add = root.querySelector('.pe-add-domain');
-        if (add) {
-            add.disabled = !state.selected || state.domainBusy;
-            const limitReached = state.quota?.limit != null && state.quota.used >= state.quota.limit;
-            add.title = limitReached
-                ? 'Domain allowance reached. You can still assign an existing account domain.'
-                : 'Add an allowed domain.';
-        }
+        const q = state.quota;
+        const ready = !!state.selected && !!q && !state.domainBusy && !state.domainLoading;
+        const full = q?.limit != null && Number(q.used) >= Number(q.limit);
+        text('peAccountUsage', q ? `Account domain usage: ${q.used} / ${q.limit ?? 'Unlimited'}` : 'Domain usage unavailable');
+        text('peDomainRemaining', q ? `Remaining: ${q.remaining ?? 'Unlimited'}` : '');
+        const progress = $('peDomainProgress');
+        progress.hidden = !q || q.limit == null;
+        progress.max = Math.max(1, Number(q?.limit ?? 1)); progress.value = Number(q?.used ?? 0);
+        $('peRegisterDomain').disabled = !ready;
+        $('peDomainInput').disabled = !ready;
+        $('peUpgradeDomain').hidden = !full;
+        const select = $('peExistingDomain'), previous = select.value;
+        select.replaceChildren(new Option('Select an account domain', ''));
+        for (const d of state.availableDomains) if (d.domain) select.add(new Option(d.domain + (d.verificationStatus === 'verified' ? ' — Verified' : ' — Pending verification'), d.domain));
+        select.value = previous; if (select.selectedIndex < 0) select.selectedIndex = 0;
+        select.disabled = !ready || !state.availableDomains.length;
+        $('peAssignDomain').disabled = select.disabled || !select.value;
+        if ($('peWidgetSelect')) $('peWidgetSelect').disabled = state.domainBusy;
+    }
+    function openPlans () {
+        const link = [...document.querySelectorAll('#askPearlsSidebar [data-page]')].find(e => /Plans\s*&\s*Pricing/i.test(e.textContent));
+        if (link) link.click(); else toast('Open Subscription & Billing → Plans & Pricing.');
+    }
+    async function showDomainLimit () {
+        const q = state.quota;
+        if (!window.AskPearlsUI?.confirm) { toast('Domain limit reached. Upgrade or assign an existing domain.'); return; }
+        const action = await window.AskPearlsUI.confirm({title:'Domain limit reached',message:`Your ${q?.planCode || 'current'} plan allows ${q?.limit} account domains. You are using ${q?.used}. Assign an existing domain or upgrade your plan.`,actions:[{id:'upgrade',label:'View Plans & Pricing'},{id:'assign',label:'Assign Existing Domain'},{id:'cancel',label:'Close'}]});
+        if (!isActive()) return;
+        if (action === 'upgrade') openPlans();
+        if (action === 'assign') $('peExistingDomain')?.focus();
     }
     function updateChecklist () {
         const done = checkboxes.filter(x => x.checked).length;
@@ -306,7 +332,7 @@
     root.querySelectorAll('[data-pe-platform]').forEach(btn => btn.addEventListener('click', () => renderPlatform(btn.dataset.pePlatform)));
     $('peWidgetSelect')?.addEventListener('change', e => {
         state.selected = state.widgets.find(w => keyOf(w) === e.target.value) || null;
-        state.domains = []; state.quota = null; text('peDomainError', '');
+        state.domains = []; state.availableDomains = []; state.quota = null; text('peDomainError', '');
         dnsPanels.clear(); renderDomains(); renderStatus(); renderCode(); loadDomains(); checkboxes.forEach(x => x.checked = false); updateChecklist();
     });
     $('pePublishBtn')?.addEventListener('click', publish);
@@ -318,8 +344,18 @@
         const domain = normalizeDomain(input.value);
         text('peDomainError', !state.selected ? 'Select a widget first.' : !domain ? 'Enter a valid hostname, such as example.com.' : state.domains.some(x => (typeof x === "string" ? x : x.domain) === domain) ? 'Domain already configured.' : '');
         if (!state.selected || !domain || state.domains.some(x => (typeof x === "string" ? x : x.domain) === domain)) return;
+        if (!state.quota || state.domainLoading || state.domainBusy) return;
+        if (state.availableDomains.some(x => x.domain === domain)) { $('peExistingDomain').value = domain; $('peAssignDomain').disabled = false; $('peExistingDomain').focus(); text('peDomainError', 'This domain is already registered. Use Assign Domain.'); return; }
+        if (state.quota.limit != null && state.quota.used >= state.quota.limit) { await showDomainLimit(); return; }
         await saveDomain(domain);
         if (!state.domainBusy && state.domains.some(x => (typeof x === "string" ? x : x.domain) === domain)) input.value = '';
+    });
+    $('peUpgradeDomain')?.addEventListener('click', openPlans);
+    $('peExistingDomain')?.addEventListener('change', () => { $('peAssignDomain').disabled = $('peExistingDomain').disabled || !$('peExistingDomain').value; });
+    $('peAssignForm')?.addEventListener('submit', async e => {
+        e.preventDefault(); const domain = $('peExistingDomain').value;
+        if (state.domainBusy || state.domainLoading || !state.quota || !state.availableDomains.some(d => d.domain === domain)) return;
+        await saveDomain(domain);
     });
     checkboxes.forEach(x => x.addEventListener('change', updateChecklist));
     $('peChecklistNext')?.addEventListener('click', () => { $('pePublishBtn')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('pePublishBtn')?.focus({ preventScroll: true }); });
