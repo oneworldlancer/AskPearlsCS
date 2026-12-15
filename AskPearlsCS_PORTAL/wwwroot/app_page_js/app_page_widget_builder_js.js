@@ -420,16 +420,70 @@
         if (radio) radio.checked = true;
     }
 
+    // Custom palette controls are scoped to this builder instance.
+    function installCustomColors () {
+        if (!el.primary || el.customColors) return;
+        const group = document.createElement("div");
+        group.style.cssText = "margin:16px 0;display:grid;gap:12px";
+        group.hidden = true;
+        for (const [key, labelText, initial] of [
+            ["customBackground", "Background color", "#ffffff"],
+            ["customText", "Text color", "#16352b"]
+        ]) {
+            const label = document.createElement("label");
+            label.style.cssText = "display:flex;align-items:center;gap:12px;flex-wrap:wrap";
+            const title = document.createElement("span");
+            title.textContent = labelText;
+            title.style.flexBasis = "100%";
+            const input = document.createElement("input");
+            input.type = "color";
+            input.value = initial;
+            input.style.cssText = "width:56px;height:42px;cursor:pointer";
+            const hex = document.createElement("span");
+            label.append(title, input, hex);
+            group.append(label);
+            el[key] = input;
+            el[key + "Hex"] = hex;
+        }
+        const panel = el.primary.closest("[data-wb-panel]");
+        let anchor = el.buttonText;
+        if (panel && anchor && panel.contains(anchor)) {
+            while (anchor.parentElement !== panel && anchor.parentElement) {
+                anchor = anchor.parentElement;
+            }
+            panel.insertBefore(group, anchor);
+        } else {
+            el.primary.parentElement.insertAdjacentElement("afterend", group);
+        }
+        el.customColors = group;
+    }
+
+    function setCustomColors (source) {
+        for (const [key, camel, pascal, fallback] of [
+            ["customBackground", "background", "Background", "#ffffff"],
+            ["customText", "text", "Text", "#16352b"]
+        ]) {
+            const color = field(source || {}, camel, pascal);
+            setValue(el[key], /^#[0-9a-f]{6}$/i.test(color || "") ? color : fallback);
+        }
+    }
+
     function currentSettings () {
-        const dark = theme() === "dark";
+        const selectedTheme = theme();
+        const dark = selectedTheme === "dark";
+        const custom = selectedTheme === "custom";
+        const background = custom
+            ? value(el.customBackground, "#ffffff")
+            : (dark ? "#10242b" : "#ffffff");
+        const text = custom
+            ? value(el.customText, "#16352b")
+            : (dark ? "#edf5f7" : "#16352b");
 
         return {
             ...(state.loadedDesign || {}),
             primary: value(el.primary, "#16a085"),
-            background: state.loadedDesign?.background ??
-                (dark ? "#10242b" : "#ffffff"),
-            text: state.loadedDesign?.text ??
-                (dark ? "#edf5f7" : "#16352b"),
+            background,
+            text,
             font: "Inter, Arial, sans-serif",
             fontSize: 16,
             radius: 16,
@@ -442,7 +496,7 @@
             description: value(el.description),
             buttonText: value(el.buttonText, "Get Started"),
             footer: state.loadedDesign?.footer || "Powered by AskPearls",
-            theme: theme(),
+            theme: selectedTheme,
             showTitle: value(el.showTitle, true),
             showDescription: value(el.showDescription, true),
             showIntroduction: value(el.showIntroduction, true)
@@ -451,6 +505,12 @@
 
     function updatePreview () {
         const settings = currentSettings();
+        if (el.customColors) {
+            el.customColors.hidden = settings.theme !== "custom";
+            el.customColors.style.display = settings.theme === "custom" ? "grid" : "none";
+            el.customBackgroundHex.textContent = el.customBackground.value;
+            el.customTextHex.textContent = el.customText.value;
+        }
 
         if (el.previewTitle) {
             el.previewTitle.textContent =
@@ -536,6 +596,13 @@
                         ? footer
                         : footer + " · AskPearls";
         }
+
+        // Explicit child colors prevent the Portal theme from overriding
+        // the visitor-facing widget preview palette.
+        [el.previewTitle, el.previewDescription, el.previewHeaderTitle,
+            el.previewCompanyName, el.previewFooter].forEach(node => {
+            if (node) node.style.setProperty("color", settings.text, "important");
+        });
 
         if (el.previewWidget) {
             el.previewWidget.style.setProperty(
@@ -639,6 +706,7 @@
         setValue(el.showDescription, true);
         setValue(el.showIntroduction, true);
 
+        setCustomColors(null);
         setTheme("light");
         updatePreview();
     }
@@ -734,6 +802,7 @@
         if (!source) return;
 
         state.loadedDesign = { ...source };
+        setCustomColors(source);
 
         const mappings = [
             [ "primary", "primary", "Primary" ],
@@ -1258,16 +1327,10 @@
                     : "Widget draft saved successfully."
             );
 
-            // Reveal the selected widget and updated version
-            // after every successful save.
-
+            // Reveal the selected widget and updated version after every successful save.
             requestAnimationFrame(() => {
                 if (!root.isConnected) return;
-
-                root.scrollIntoView({
-                    behavior: "smooth",
-                    block: "start"
-                });
+                root.scrollIntoView({ behavior: "smooth", block: "start" });
             });
 
         } catch (error) {
@@ -1393,6 +1456,8 @@
             el.title,
             el.description,
             el.primary,
+            el.customBackground,
+            el.customText,
             el.buttonText,
             el.corners,
             el.position,
@@ -1428,6 +1493,7 @@
     // =====================================================
 
     async function initialize () {
+        installCustomColors();
         bindEvents();
         setStep(0);
         updatePreview();
