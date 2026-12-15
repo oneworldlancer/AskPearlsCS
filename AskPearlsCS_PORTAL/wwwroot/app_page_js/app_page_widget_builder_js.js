@@ -72,6 +72,8 @@
         creating: false,
         busy: false,
         dirty: false,
+        savedSnapshot: null,
+        configurationReady: false,
         step: 0,
         loadedDesign: null
     };
@@ -140,7 +142,8 @@
 
     function updateSaveButton () {
         [ el.save, el.saveBottom ].filter(Boolean).forEach(button => {
-            button.disabled = state.busy;
+            button.disabled = state.busy || !state.dirty ||
+                (!state.creating && (!state.key || !state.configurationReady));
             button.setAttribute("aria-busy", String(state.busy));
 
             const icon = button.querySelector("i");
@@ -153,7 +156,19 @@
         });
     }
 
+    const lockedInputs = new Map();
+
     function setBusy (busy) {
+        if (busy) {
+            root.querySelectorAll("input, select, textarea, button[data-wb-tab]").forEach(input => {
+                if (input.type === "hidden" || input === el.select) return;
+                if (!lockedInputs.has(input)) lockedInputs.set(input, input.disabled);
+                input.disabled = true;
+            });
+        } else {
+            lockedInputs.forEach((disabled, input) => { input.disabled = disabled; });
+            lockedInputs.clear();
+        }
         state.busy = Boolean(busy);
         updateSaveButton();
 
@@ -545,15 +560,31 @@
         }
     }
 
+    function snapshot () {
+        const design = currentSettings();
+        const ordered = Object.fromEntries(Object.keys(design).sort().map(key => [key, design[key]]));
+        return JSON.stringify({
+            name: value(el.name), type: value(el.type, "decision"),
+            website: normalizedWebsite(), configuration: ordered
+        });
+    }
+
     function markDirty () {
-        state.dirty = true;
-        setIndicator("Unsaved changes", false);
+        state.dirty = state.creating || (state.configurationReady &&
+            snapshot() !== state.savedSnapshot);
+        setIndicator(state.dirty ? "Unsaved changes" :
+            state.configurationReady ? "Draft saved" : "Select a widget",
+            !state.dirty && state.configurationReady);
         updatePreview();
+        updateSaveButton();
     }
 
     function markSaved () {
+        state.savedSnapshot = snapshot();
+        state.configurationReady = true;
         state.dirty = false;
         setIndicator("Draft saved", true);
+        updateSaveButton();
     }
 
     // =====================================================
@@ -616,6 +647,9 @@
         state.creating = false;
         state.key = "";
         state.loadedDesign = null;
+        state.savedSnapshot = null;
+        state.configurationReady = false;
+        state.dirty = false;
 
         resetFields();
 
@@ -639,6 +673,7 @@
         setStep(0);
         state.dirty = false;
         setIndicator("Select a widget", false);
+        updateSaveButton();
         message("");
         renderWidgetOptions();
     }
@@ -649,6 +684,9 @@
         state.creating = true;
         state.key = "";
         state.loadedDesign = null;
+        state.savedSnapshot = null;
+        state.configurationReady = false;
+        state.dirty = false;
 
         storageSet(STORAGE_KEY, "");
 
@@ -821,6 +859,9 @@
         message("Loading widget...");
 
         state.loadedDesign = null;
+        state.savedSnapshot = null;
+        state.configurationReady = false;
+        state.dirty = false;
         setStep(0);
         resetFields();
 
@@ -1028,7 +1069,9 @@
     // =====================================================
 
     async function saveDraft () {
-        if (state.busy) return;
+        if (state.busy || (!state.creating && (!state.key || !state.configurationReady))) return;
+        markDirty();
+        if (!state.dirty) return;
 
         const validationError = validate();
 
@@ -1199,6 +1242,7 @@
                 state.widgets.push(savedWidget);
             }
 
+            savedWidget.name = value(el.name);
             syncDraftVersion(
                 savedWidget,
                 savedVersion
@@ -1213,6 +1257,18 @@
                     ? "Widget created and draft saved successfully."
                     : "Widget draft saved successfully."
             );
+
+            // Reveal the selected widget and updated version
+            // after every successful save.
+
+            requestAnimationFrame(() => {
+                if (!root.isConnected) return;
+
+                root.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start"
+                });
+            });
 
         } catch (error) {
 
@@ -1260,6 +1316,7 @@
             // =================================================
 
             if (createdKey) {
+                state.configurationReady = false;
                 setIndicator(
                     "Widget created; refresh required",
                     false
@@ -1404,7 +1461,8 @@
                 return;
             }
 
-            await loadWidgets();
+            setBusy(true);
+            try { await loadWidgets(); } finally { setBusy(false); }
 
             if (explicitEdit) {
                 const requestedKey = routeKey || legacyKey;

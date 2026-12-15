@@ -1,4 +1,4 @@
-﻿
+
 (function () {
     "use strict";
 
@@ -161,8 +161,23 @@
     // DASHBOARD COUNTERS
     // ==========================================
 
+    function updateWelcome (total) {
+        const empty = total === 0;
+        const existing = total !== null && total > 0;
+        setText(root.querySelector("#dashboardWelcomeBadge"), empty ? "GET STARTED" : "YOUR WORKSPACE");
+        setText(root.querySelector("#dashboardWelcomeTitle"), existing ?
+            "Continue building your decision experiences" : "Turn website visitors into confident buyers");
+        setText(root.querySelector("#dashboardWelcomeDescription"), existing ?
+            "Manage, customize and publish your existing widgets or create a new decision experience." :
+            "Create a guided decision widget, define your questions and recommendations, and publish it on your website.");
+        setText(root.querySelector("#dashboardWelcomeCreateLabel"), empty ? "Create your first widget" : "Create New Widget");
+        const manage = root.querySelector("#dashboardWelcomeManage");
+        if (manage) manage.hidden = !existing;
+    }
+
     function updateCounters (widgets) {
         const total = widgets.length;
+        updateWelcome(total);
 
         const published = widgets.filter(
             widget => getWidgetStatus(widget) === "published"
@@ -178,6 +193,7 @@
     }
 
     function resetCounters () {
+        updateWelcome(null);
         setText(el.widgetCount, "—");
         setText(el.publishedCount, "—");
         setText(el.draftCount, "—");

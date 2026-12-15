@@ -1,4 +1,4 @@
-﻿using AskPearls.Domain;
+using AskPearls.Domain;
 
 using AskPearlsCS_DAL.app_Mapper;
 using AskPearlsCS_DAL.DBContext;
@@ -784,7 +784,7 @@ public class Widget_Repository : IWidget_Repository
 
 
 
-    // Increment the editable draft revision on every successful Save Draft.
+    // Increment the editable draft revision only when its configuration changes.
     // This keeps a single active draft and updates its dependent version references.
     // It does NOT create immutable historical snapshots of each draft revision.
     public async Task<WidgetOperationResult> SaveDesignDraftAsync(
@@ -842,6 +842,20 @@ public class Widget_Repository : IWidget_Repository
         var now = DateTime.UtcNow;
         var json = JsonSerializer.Serialize(request);
         var draft = drafts.SingleOrDefault();
+
+        // A repeated configuration PUT must not advance the active draft.
+        if (draft is not null && SameDesign(draft.WidgetConfigurationJson, request!))
+        {
+            await transaction.CommitAsync();
+            return Ok(new
+            {
+                success = true,
+                status = "draft",
+                versionNumber = draft.WidgetVersionNumber,
+                publishedVersionNumber = widget.WidgetPublishedVersion,
+                unchanged = true
+            });
+        }
 
         if (draft is null)
         {
@@ -1866,6 +1880,19 @@ public class Widget_Repository : IWidget_Repository
                value.Description.Length <= 250 &&
                value.ButtonText.Length <= 40 &&
                value.Footer.Length <= 80;
+    }
+
+    private static bool SameDesign(string? json, WidgetDesignDraftRequest request)
+    {
+        try
+        {
+            var stored = JsonSerializer.Deserialize<WidgetDesignDraftRequest>(
+                json ?? "", new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            return stored is not null &&
+                string.Equals(JsonSerializer.Serialize(stored), JsonSerializer.Serialize(request),
+                    StringComparison.Ordinal);
+        }
+        catch (JsonException) { return false; }
     }
 
     private static bool IsValidStoredDesign(string? json)
