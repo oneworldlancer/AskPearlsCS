@@ -198,7 +198,7 @@
         if (state.busy) return;
         if (mode !== "creating" && mode !== "limit" && !await window.AskPearlsUI.guardWidget()) return;
         if (mode === "limit") {
-            await window.AskPearlsUI.guardWidget();
+            await window.loadPortalSection("subscription-plans");
             return;
         }
         if (!await allowDiscard()) return;

@@ -773,26 +773,7 @@
         }
     );
 
-    // ==========================================
-    // CREATE NEW WIDGET
-    // ==========================================
 
-    root.querySelectorAll(
-        "[data-widget-builder-create]"
-    ).forEach(function (button) {
-        button.addEventListener("click", function () {
-            try {
-                localStorage.setItem(
-                    STORAGE_MODE,
-                    "create"
-                );
-
-                localStorage.removeItem(STORAGE_KEY);
-            } catch (error) {
-                console.error(error);
-            }
-        });
-    });
 
     // ==========================================
     // INITIALIZATION
