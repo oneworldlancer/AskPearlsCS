@@ -186,19 +186,25 @@
         }
     }
 
-    function allowDiscard () {
-        return !state.dirty || window.confirm("Discard unsaved widget changes?");
+    async function allowDiscard () {
+        if (!state.dirty) return true;
+        const action = await window.AskPearlsUI.confirm({title:"Unsaved widget changes",message:"Save your draft before continuing, or discard your changes.",actions:[{id:"save",label:"Save Draft & Continue"},{id:"discard",label:"Discard Changes"},{id:"cancel",label:"Keep Editing"}]});
+        if (action === "save") { await saveDraft(); return !state.dirty && !state.busy; }
+        return action === "discard";
     }
+    root.askPearlsCanLeave = async () => !state.busy && await allowDiscard();
 
     async function handleWidgetAction (mode) {
-        if (state.busy || !allowDiscard()) return;
+        if (state.busy) return;
+        if (mode !== "creating" && mode !== "limit" && !await window.AskPearlsUI.guardWidget()) return;
         if (mode === "limit") {
-            const link = document.querySelector('#askPearlsSidebar [data-page="subscription-plans"]');
-            if (link) link.click();
-            else message("Open Subscription & Billing → Plans & Pricing to upgrade.");
+            await window.AskPearlsUI.guardWidget();
             return;
         }
+        if (!await allowDiscard()) return;
+        if (!root.isConnected || state.busy) return;
         if (mode === "creating") {
+            if (!state.creating) return; // Save & Continue already completed creation.
             const key = previousKey;
             previousKey = "";
             justCreated = false;
@@ -206,6 +212,7 @@
             if (key) await selectWidget(key);
             return;
         }
+        if (!await window.AskPearlsUI.guardWidget() || !root.isConnected) return;
         previousKey = state.key;
         justCreated = false;
         createMode();
@@ -1389,6 +1396,7 @@
                     : "Widget draft saved successfully."
             );
 
+            window.AskPearlsUI.toast.success({title:"Draft saved",message:"Your widget draft was saved successfully."});
             void refreshActionQuota();
 
             // Reveal the selected widget and updated version after every successful save.
@@ -1436,6 +1444,7 @@
 
                 window.AskPearlsEntitlements
                     ?.publishQuotaError(error);
+                void window.AskPearlsUI.guardWidget();
 
                 return;
             }
@@ -1507,9 +1516,9 @@
 
         el.select?.addEventListener(
             "change",
-            () => {
+            async () => {
                 const key = el.select.value;
-                if (!allowDiscard()) { renderWidgetOptions(); return; }
+                if (!await allowDiscard()) { renderWidgetOptions(); return; }
                 void selectWidget(key);
             }
         );
@@ -1597,6 +1606,7 @@
             try { await loadWidgets(); } finally { setBusy(false); }
 
             if (explicitCreate) {
+                if (!await window.AskPearlsUI.guardWidget()) { selectionMode(); return; }
                 createMode();
                 return;
             }

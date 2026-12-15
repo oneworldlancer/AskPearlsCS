@@ -18,8 +18,12 @@ function setActiveSidebarItem (section) {
         bootstrap.Collapse.getOrCreateInstance(collapse, { toggle: false }).show();
     }
 }
-function loadPortalSection (section, options = {}) {
+async function loadPortalSection (section, options = {}) {
     if (!section) return;
+    if (options.create === true && !await window.AskPearlsUI.guardWidget()) return;
+    const builder = document.querySelector('.page-widget-builder[data-ap-page="widget-builder"]');
+    if (builder?.askPearlsCanLeave && !await builder.askPearlsCanLeave()) return;
+    if (builder && options.create === true && !await window.AskPearlsUI.guardWidget()) return;
     if (apSectionRequest && apSectionRequest.readyState !== 4) {
         apSectionRequest.abort();
     }
@@ -42,7 +46,7 @@ function loadPortalSection (section, options = {}) {
         error: function (xhr, status) {
             if (status === "abort") return;
             console.error("Section loading failed:", section, xhr.status, xhr.responseText);
-            alert("Unable to load this Dashboard section. Check the browser console.");
+            window.AskPearlsUI.toast.error({title:"Unable to load section",message:"Please try again.",actions:[{label:"Retry",run:()=>loadPortalSection(section,options)}]});
         }
     });
 }
