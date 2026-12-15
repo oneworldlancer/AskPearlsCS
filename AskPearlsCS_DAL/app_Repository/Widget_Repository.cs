@@ -222,6 +222,22 @@ public class Widget_Repository : IWidget_Repository
             });
         }
 
+        // Validate the initial configuration before creating any records.
+        if (request.Configuration is not null)
+        {
+            if (!IsValidDesign(request.Configuration))
+                return BadRequest(new { success = false, message = "Widget design settings are invalid." });
+
+            if (HasPremiumBranding(request.Configuration) &&
+                (_brandingEntitlement is null ||
+                 !await _brandingEntitlement.CanUseWhiteLabelAsync(ownerUserTokenId)))
+                return BadRequest(new
+                {
+                    success = false,
+                    message = "White-label branding requires an eligible paid subscription."
+                });
+        }
+
         // ---------------------------------------------------------
         // 2. Begin serializable transaction
         // ---------------------------------------------------------
@@ -403,10 +419,10 @@ public class Widget_Repository : IWidget_Repository
         };
 
         // ---------------------------------------------------------
-        // 7. Create default widget design
+        // 7. Create initial widget design (version 1)
         // ---------------------------------------------------------
 
-        var design = new WidgetDesignDraftRequest(
+        var design = request.Configuration ?? new WidgetDesignDraftRequest(
             "#0DA88B",
             "#FFFFFF",
             "#17212B",

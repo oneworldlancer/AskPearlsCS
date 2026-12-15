@@ -988,7 +988,8 @@
             websiteName: website.websiteName,
             websiteAddress: website.websiteAddress,
             title: value(el.title),
-            description: value(el.description)
+            description: value(el.description),
+            configuration: currentSettings()
         };
     }
 
@@ -1040,8 +1041,13 @@
         message("Saving widget draft...");
 
         let createdKey = "";
+        let saveResult = null;
 
         try {
+            // =================================================
+            // CREATE NEW WIDGET — INITIAL DRAFT VERSION 1
+            // =================================================
+
             if (state.creating) {
                 const payload = await createPayload();
 
@@ -1072,38 +1078,70 @@
                 state.creating = false;
 
                 const quota = result?.quota || created?.quota;
+
                 if (quota) {
-                    window.AskPearlsEntitlements?.publishQuotaUpdate(quota);
+                    window.AskPearlsEntitlements
+                        ?.publishQuotaUpdate(quota);
                 }
 
                 storageSet(STORAGE_KEY, createdKey);
                 storageSet(STORAGE_MODE, "");
+
+                // Creation already persists basics and
+                // configuration atomically as version 1.
+
+                saveResult = created;
             }
 
-            if (!state.key) {
-                throw new Error(
-                    "No widget is selected for saving."
+            // =================================================
+            // UPDATE EXISTING WIDGET
+            // =================================================
+
+            else {
+                if (!state.key) {
+                    throw new Error(
+                        "No widget is selected for saving."
+                    );
+                }
+
+                // Save widget basics.
+
+                const basicsResult =
+                    await saveWidgetBasics(state.key);
+
+                const savedWebsiteTokenId = field(
+                    basicsResult,
+                    "websiteTokenId",
+                    "WebsiteTokenId"
                 );
+
+                console.debug(
+                    "Saved Target Website token:",
+                    savedWebsiteTokenId
+                );
+
+                // Save configuration and get the new version.
+
+                saveResult = await saveDesign(state.key);
             }
 
-            // Save widget basics first.
-            const basicsResult = await saveWidgetBasics(state.key);
+            // =================================================
+            // SYNCHRONIZE SAVED STATE
+            // =================================================
 
-            const savedWebsiteTokenId = field(
-                basicsResult,
-                "websiteTokenId",
-                "WebsiteTokenId"
-            );
-
-            console.debug(
-                "Saved Target Website token:",
-                savedWebsiteTokenId
-            );
-
-            // Save configuration and get the new draft version.
-            const saveResult = await saveDesign(state.key);
+            state.loadedDesign = currentSettings();
 
             markSaved();
+
+            if (createdKey && el.pageTitle) {
+                el.pageTitle.textContent = "Widget Builder";
+            }
+
+            if (createdKey && el.apiNote) {
+                el.apiNote.textContent =
+                    "Edit your widget details and click " +
+                    "Save Draft to save changes.";
+            }
 
             const savedVersion =
                 field(
@@ -1118,11 +1156,18 @@
                 );
 
             // Update immediately from the successful save.
-            syncDraftVersion(selectedWidget(), savedVersion);
+
+            syncDraftVersion(
+                selectedWidget(),
+                savedVersion
+            );
+
             updateWidgetVersion(selectedWidget());
 
-            // Refresh the widget list.
-            // A refresh failure does not mean the save failed.
+            // =================================================
+            // REFRESH WIDGET LIST
+            // =================================================
+
             try {
                 await loadWidgets();
             } catch (refreshError) {
@@ -1134,19 +1179,33 @@
 
             // Preserve the saved draft version even when
             // the widget list is stale or unavailable.
+
             let savedWidget = selectedWidget();
 
             if (!savedWidget && state.key) {
                 savedWidget = {
                     publicKey: state.key,
-                    name: value(el.name)
+                    name: value(el.name),
+
+                    ...(createdKey
+                        ? {
+                            status: "draft",
+                            publishedVersionNumber: "0",
+                            hasPublishedVersion: false
+                        }
+                        : {})
                 };
 
                 state.widgets.push(savedWidget);
             }
 
-            syncDraftVersion(savedWidget, savedVersion);
+            syncDraftVersion(
+                savedWidget,
+                savedVersion
+            );
+
             updateWidgetVersion(savedWidget);
+
             renderWidgetOptions();
 
             message(
@@ -1156,6 +1215,7 @@
             );
 
         } catch (error) {
+
             console.error(
                 "AskPearls Widget Builder save error:",
                 error
@@ -1163,35 +1223,60 @@
 
             state.dirty = true;
 
-            const quota = window.AskPearlsEntitlements?.getQuotaError(error)
-                || error.body;
+            // =================================================
+            // SUBSCRIPTION ENTITLEMENT ERROR
+            // =================================================
 
-            if (!createdKey && quota?.code === "PLAN_WIDGET_LIMIT_REACHED") {
-                setIndicator("Widget limit reached", false);
-                message(
-                    quota.message ||
-                    "Your subscription widget limit has been reached. Upgrade your subscription to create additional widgets.",
-                    true
-                );
-                window.AskPearlsEntitlements?.publishQuotaError(error);
-                return;
-            }
+            const quota =
+                window.AskPearlsEntitlements
+                    ?.getQuotaError(error) ||
+                error.body;
 
-            if (createdKey) {
+            if (
+                !createdKey &&
+                quota?.code === "PLAN_WIDGET_LIMIT_REACHED"
+            ) {
                 setIndicator(
-                    "Widget created; settings not saved",
+                    "Widget limit reached",
                     false
                 );
 
                 message(
-                    "Widget was created, but saving its " +
-                    "configuration failed. Click Save Draft " +
-                    "again to retry without creating a duplicate. " +
+                    quota.message ||
+                    "Your subscription widget limit has been " +
+                    "reached. Upgrade your subscription to " +
+                    "create additional widgets.",
+                    true
+                );
+
+                window.AskPearlsEntitlements
+                    ?.publishQuotaError(error);
+
+                return;
+            }
+
+            // =================================================
+            // GENERAL SAVE ERROR
+            // =================================================
+
+            if (createdKey) {
+                setIndicator(
+                    "Widget created; refresh required",
+                    false
+                );
+
+                message(
+                    "Widget was created, but the page could " +
+                    "not finish updating. Reload the widget " +
+                    "before making further changes. " +
                     (error.message || ""),
                     true
                 );
             } else {
-                setIndicator("Unsaved changes", false);
+                setIndicator(
+                    "Unsaved changes",
+                    false
+                );
 
                 message(
                     error.message ||
@@ -1199,6 +1284,7 @@
                     true
                 );
             }
+
         } finally {
             setBusy(false);
             renderWidgetOptions();

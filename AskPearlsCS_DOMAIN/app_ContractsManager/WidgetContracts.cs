@@ -38,17 +38,21 @@ public sealed record UpdateWidgetBasicsRequest(
     [property: JsonPropertyName("description")] string? Description,
     [property: JsonPropertyName("websiteTokenId")] string? WebsiteTokenId,
     [property: JsonPropertyName("websiteName")] string? WebsiteName,
-    [property: JsonPropertyName("websiteAddress")] string? WebsiteAddress);
+    [property: JsonPropertyName("websiteAddress")] string? WebsiteAddress
+);
 
 public sealed record WidgetQuestionDraftRequest(
     [property: JsonPropertyName("text")] string Text,
     [property: JsonPropertyName("key")] string Key,
     [property: JsonPropertyName("helper")] string Helper,
     [property: JsonPropertyName("required")] bool Required,
-    [property: JsonPropertyName("options")] IReadOnlyList<string> Options);
+    [property: JsonPropertyName("options")] IReadOnlyList<string> Options
+);
 
 public sealed record WidgetQuestionsDraftRequest(
-    [property: JsonPropertyName("questions")] IReadOnlyList<WidgetQuestionDraftRequest> Questions);
+    [property: JsonPropertyName("questions")]
+    IReadOnlyList<WidgetQuestionDraftRequest> Questions
+);
 
 public sealed record RecommendationDraftItemRequest(
     [property: JsonPropertyName("name")] string Name,
@@ -57,16 +61,20 @@ public sealed record RecommendationDraftItemRequest(
     [property: JsonPropertyName("imageUrl")] string? ImageUrl,
     [property: JsonPropertyName("url")] string? Url,
     [property: JsonPropertyName("ctaText")] string? CtaText,
-    [property: JsonPropertyName("active")] bool Active);
+    [property: JsonPropertyName("active")] bool Active
+);
 
 public sealed record RecommendationDraftRequest(
-    [property: JsonPropertyName("items")] IReadOnlyList<RecommendationDraftItemRequest> Items);
+    [property: JsonPropertyName("items")]
+    IReadOnlyList<RecommendationDraftItemRequest> Items
+);
 
 public sealed record DecisionRuleConditionDraftRequest(
     [property: JsonPropertyName("questionKey")] string QuestionKey,
     [property: JsonPropertyName("questionText")] string QuestionText,
     [property: JsonPropertyName("answerKey")] string AnswerKey,
-    [property: JsonPropertyName("answerText")] string AnswerText);
+    [property: JsonPropertyName("answerText")] string AnswerText
+);
 
 public sealed record DecisionRuleDraftItemRequest(
     [property: JsonPropertyName("key")] string Key,
@@ -77,10 +85,20 @@ public sealed record DecisionRuleDraftItemRequest(
     [property: JsonPropertyName("conditionLogic")] string ConditionLogic,
     [property: JsonPropertyName("priority")] int Priority,
     [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("conditions")] IReadOnlyList<DecisionRuleConditionDraftRequest> Conditions);
+    [property: JsonPropertyName("conditions")]
+    IReadOnlyList<DecisionRuleConditionDraftRequest> Conditions
+);
 
 public sealed record DecisionRulesDraftRequest(
-    [property: JsonPropertyName("rules")] IReadOnlyList<DecisionRuleDraftItemRequest> Rules);
+    [property: JsonPropertyName("rules")]
+    IReadOnlyList<DecisionRuleDraftItemRequest> Rules
+);
+
+// =========================================================
+// CREATE WIDGET REQUEST
+// Supports saving the initial configuration atomically
+// with the first widget draft version (Version 1).
+// =========================================================
 
 public sealed record CreateWidgetRequest(
     [property: JsonPropertyName("name")] string Name,
@@ -89,10 +107,15 @@ public sealed record CreateWidgetRequest(
     [property: JsonPropertyName("websiteName")] string WebsiteName,
     [property: JsonPropertyName("websiteAddress")] string WebsiteAddress,
     [property: JsonPropertyName("title")] string Title,
-    [property: JsonPropertyName("description")] string Description);
+    [property: JsonPropertyName("description")] string Description,
 
+    [property: JsonPropertyName("configuration")]
+    WidgetDesignDraftRequest? Configuration = null
+);
 
-/// <summary>HTTP-independent result for widget application operations.</summary>
+/// <summary>
+/// HTTP-independent result for widget application operations.
+/// </summary>
 public enum WidgetOperationOutcome
 {
     Ok,
@@ -105,4 +128,5 @@ public enum WidgetOperationOutcome
 public sealed record WidgetOperationResult(
     WidgetOperationOutcome Outcome,
     object? Body,
-    string? Location = null);
+    string? Location = null
+);
