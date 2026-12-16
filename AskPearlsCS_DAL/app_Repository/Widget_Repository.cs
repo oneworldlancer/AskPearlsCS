@@ -953,6 +953,7 @@ public class Widget_Repository : IWidget_Repository
 
     public async Task<WidgetOperationResult> PublishDesignDraftAsync(string ownerUserTokenId, string publicKey)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var widget = await _dbContext.AskpearlsPortalUserWebsiteWidgetLists
             .FirstOrDefaultAsync(x => x.WidgetPublicKey == publicKey &&
                                       x.OwnerUserTokenId == ownerUserTokenId &&
@@ -977,7 +978,69 @@ public class Widget_Repository : IWidget_Repository
         if (!IsValidStoredDesign(draft.WidgetConfigurationJson))
             return Conflict(new { success = false, message = "Draft configuration is missing or invalid." });
 
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+        var errors = new List<string>();
+        static bool Present(string? value) => !string.IsNullOrWhiteSpace(value) && value.Trim() != "0";
+        if (!Present(widget.WidgetName) || !Present(widget.WidgetTitle))
+            errors.Add("Complete the widget name and title.");
+        if (!Uri.TryCreate(widget.WebsiteAddress, UriKind.Absolute, out var website) ||
+            (website.Scheme != "http" && website.Scheme != "https"))
+            errors.Add("Configure a valid target website.");
+        var design = JsonSerializer.Deserialize<WidgetDesignDraftRequest>(draft.WidgetConfigurationJson!,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        if (!Present(design.Heading) || !Present(design.ButtonText))
+            errors.Add("Configure the widget heading and start button text.");
+        if (HasPremiumBranding(design) && (_brandingEntitlement is null ||
+            !await _brandingEntitlement.CanUseWhiteLabelAsync(ownerUserTokenId)))
+            errors.Add("The current subscription does not permit the selected branding.");
+        var verified = await (from map in _dbContext.AskpearlsPortalUserWebsiteWidgetDomainMapLists
+            join domain in _dbContext.AskpearlsPortalUserAccountDomainLists on map.DomainTokenId equals domain.DomainTokenId
+            where map.OwnerUserTokenId == ownerUserTokenId && map.WidgetPublicKey == publicKey &&
+                map.IsActive == true && map.IsVisible == true && domain.OwnerUserTokenId == ownerUserTokenId &&
+                domain.IsActive == true && domain.IsVisible == true && domain.VerificationStatus == "verified"
+            select domain.DomainTokenId).AnyAsync();
+        if (!verified) errors.Add("Verify at least one allowed domain.");
+        var token = draft.WidgetVersionTokenId;
+        if (!Present(token)) return Conflict(new { success = false, message = "Draft version token is missing." });
+        var questions = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionLists.AsNoTracking()
+            .Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey &&
+                x.WidgetVersionTokenId == token && x.IsActive == true && x.IsVisible == true).ToListAsync();
+        var answers = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionAnswerLists.AsNoTracking()
+            .Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey &&
+                x.WidgetVersionTokenId == token && x.IsActive == true && x.IsVisible == true).ToListAsync();
+        if (questions.Count == 0) errors.Add("Add at least one question.");
+        foreach (var q in questions)
+        {
+            var options = answers.Where(a => a.WidgetQuestionTokenId == q.WidgetQuestionTokenId).ToList();
+            if (!Present(q.WidgetQuestionKey) || !Present(q.WidgetQuestionText ?? q.WidgetQuestionTitle) ||
+                options.Count(a => Present(a.WidgetAnswerText ?? a.WidgetAnswerTitle)) < 2 ||
+                options.Any(a => !Present(a.WidgetAnswerKey) || !Present(a.WidgetAnswerText ?? a.WidgetAnswerTitle)) ||
+                options.Select(a => (a.WidgetAnswerText ?? a.WidgetAnswerTitle ?? "").Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != options.Count)
+                errors.Add($"Question '{q.WidgetQuestionKey}' needs valid text and at least two distinct answers.");
+        }
+        if (questions.Select(q => q.WidgetQuestionKey).Distinct(StringComparer.OrdinalIgnoreCase).Count() != questions.Count)
+            errors.Add("Question identifiers must be unique.");
+        var recommendations = await _dbContext.AskpearlsPortalUserWebsiteWidgetRecommendationLists.AsNoTracking()
+            .Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey &&
+                x.WidgetVersionTokenId == token && x.IsActive == true && x.IsVisible == true).ToListAsync();
+        var recommendationKeys = recommendations.Where(x => Present(x.RecommendationName ?? x.RecommendationTitle))
+            .Select(x => x.RecommendationKey ?? x.RecommendationCode ?? "").Where(Present).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (recommendationKeys.Count == 0) errors.Add("Add at least one active recommendation.");
+        var rules = await _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists.AsNoTracking()
+            .Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey &&
+                x.WidgetVersionTokenId == token && x.IsActive == true && x.IsVisible == true).ToListAsync();
+        if (rules.Count == 0) errors.Add("Add at least one active decision rule.");
+        foreach (var rule in rules)
+        {
+            if (!recommendationKeys.Contains(rule.RecommendationKey ?? ""))
+                errors.Add($"Rule '{rule.DecisionRuleCode}' references a missing or inactive recommendation.");
+            if (!questions.Any(q => string.Equals(q.WidgetQuestionKey, rule.WidgetQuestionKey, StringComparison.OrdinalIgnoreCase) &&
+                answers.Any(a => a.WidgetQuestionTokenId == q.WidgetQuestionTokenId &&
+                    string.Equals(a.WidgetAnswerKey, rule.WidgetAnswerKey, StringComparison.OrdinalIgnoreCase))))
+                errors.Add($"Rule '{rule.DecisionRuleCode}' references a missing question or answer.");
+        }
+        if (errors.Count > 0)
+            return Conflict(new { success = false, code = "WIDGET_NOT_READY", message = string.Join(" ", errors.Distinct()), errors = errors.Distinct().ToArray() });
+
         var published = await _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists
             .Where(x => x.WidgetTokenId == widget.WidgetTokenId &&
                         x.WidgetPublicKey == publicKey && x.WidgetStatusCode == "published" &&
