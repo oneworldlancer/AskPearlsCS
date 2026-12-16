@@ -192,14 +192,46 @@
     }
     async function deleteDomain (domain) {
         const url = domainUrl();
-        if (!url || state.domainBusy) return;
+        if (!url || state.domainBusy || state.domainLoading) return;
+        const selectedKey = keyOf(state.selected);
+        const active = () => isActive() && keyOf(state.selected) === selectedKey;
+        const target = url + '/' + encodeURIComponent(domain);
         state.domainBusy = true;
+        renderDomains();
         try {
-            await request(url + '/' + encodeURIComponent(domain), { method: 'DELETE' });
-            dnsPanels.delete(domain);
-            await loadDomains();
-            toast('Domain removed.');
-        } catch (error) { toast(error.message || 'Failed to remove domain.'); }
+            if (!window.AskPearlsUI?.confirm) throw new Error('Confirmation dialog unavailable. Reload the page.');
+            let impact = (await request(target + '/removal-impact', { cache: 'no-store' })).impact;
+            let changed = false;
+            while (active()) {
+                if (!impact?.confirmationToken || !impact.quota || !Array.isArray(impact.otherWidgets))
+                    throw new Error('Domain removal impact unavailable. Nothing was removed.');
+                const others = impact.otherWidgets;
+                const limit = impact.quota.limit ?? 'Unlimited';
+                const message = (changed ? 'Domain usage has changed. Please review again. ' : '') +
+                    `Remove ${impact.domain} from ${impact.widgetName}? ` +
+                    (impact.releasesDomain
+                        ? 'No other widgets use this domain. Its account registration will be released. '
+                        : `Also assigned to ${others.length} other widget(s): ${others.map(w => w.name).join(', ')}. Only this assignment will be removed; other widgets remain unaffected. `) +
+                    `Account domain usage: ${impact.quota.used} / ${limit} → ${impact.usedAfter} / ${limit}.`;
+                const action = await window.AskPearlsUI.confirm({ title: 'Remove domain?', message,
+                    actions: [{ id: 'discard', label: impact.releasesDomain ? 'Remove Domain' : 'Remove Assignment' }, { id: 'cancel', label: 'Cancel' }] });
+                if (action !== 'discard' || !active()) return;
+                try {
+                    const result = await request(target + '/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmationToken: impact.confirmationToken }) });
+                    if (result.quota) window.AskPearlsEntitlements?.publishQuotaUpdate?.({ ...result.quota, resource: 'domains', plan: result.quota.planCode });
+                    if (!active()) return;
+                    dnsPanels.delete(domain);
+                    await loadDomains();
+                    if (active()) toast(result.releasedDomain ? 'Domain removed from account.' : 'Domain assignment removed.');
+                    return;
+                } catch (error) {
+                    if (error.status === 409 && error.code === 'DOMAIN_REMOVAL_CONFIRMATION_REQUIRED' && error.body?.impact) {
+                        impact = error.body.impact; changed = true; continue;
+                    }
+                    throw error;
+                }
+            }
+        } catch (error) { if (active()) toast(error.message || 'Failed to remove domain.'); }
         finally { state.domainBusy = false; if (isActive()) renderDomains(); }
     }
     const dnsPanels = new Map();
@@ -276,6 +308,7 @@
             }
             const remove = document.createElement('button'); remove.type = 'button';
             remove.className = 'pe-domain-remove'; remove.setAttribute('aria-label', 'Remove ' + domain);
+            remove.disabled = state.domainBusy || state.domainLoading;
             remove.textContent = 'Remove'; remove.addEventListener('click', () => deleteDomain(domain));
             controls.append(remove); row.append(name, status, controls); list.append(row);
             if (verified) dnsPanels.delete(domain);

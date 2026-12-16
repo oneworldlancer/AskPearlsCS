@@ -318,20 +318,59 @@ public sealed class WidgetDomain_Repository(DBContextModel db, IHttpClientFactor
             });
     }
 
-    public async Task<WidgetOperationResult> DeleteDomainAsync(string owner, string key, string? value)
+    // Both callers hold a serializable transaction while reading the impact.
+    private async Task<DomainRemovalImpactDto> BuildRemovalImpact(string owner, string key,
+        AskpearlsPortalUserAccountDomainList domain, AskpearlsPortalUserWebsiteWidgetDomainMapList map)
     {
-        if (!await Owns(owner, key)) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Widget not found." });
-        var host = Host(value); if (host is null) return R(WidgetOperationOutcome.Invalid, new { success = false, message = "Invalid domain." });
+        var assignments = await db.AskpearlsPortalUserWebsiteWidgetDomainMapLists.AsNoTracking()
+            .Where(x => x.OwnerUserTokenId == owner && x.DomainTokenId == domain.DomainTokenId &&
+                x.WidgetDomainMapTokenId != map.WidgetDomainMapTokenId && x.IsActive == true && x.IsVisible == true)
+            .Select(x => new { x.WidgetPublicKey, x.WidgetDomainMapTokenId }).ToListAsync();
+        var keys = assignments.Select(x => x.WidgetPublicKey).Distinct().ToArray();
+        var widgets = await db.AskpearlsPortalUserWebsiteWidgetLists.AsNoTracking()
+            .Where(x => x.OwnerUserTokenId == owner && (keys.Contains(x.WidgetPublicKey) || x.WidgetPublicKey == key))
+            .Select(x => new { x.WidgetPublicKey, x.WidgetName }).ToListAsync();
+        var others = keys.OrderBy(x => x, StringComparer.Ordinal).Select(k => new DomainRemovalWidgetDto(
+            k ?? "", widgets.FirstOrDefault(w => w.WidgetPublicKey == k)?.WidgetName ?? "Unnamed widget")).ToArray();
+        var name = widgets.FirstOrDefault(w => w.WidgetPublicKey == key)?.WidgetName ?? "Selected widget";
+        var quota = await Quota(owner);
+        var releases = assignments.Count == 0;
+        var fingerprint = JsonSerializer.Serialize(new { owner, key, domain.DomainTokenId, domain.DomainNormalized,
+            map.WidgetDomainMapTokenId, name, others, quota,
+            assignments = assignments.OrderBy(x => x.WidgetDomainMapTokenId, StringComparer.Ordinal).ToArray() });
+        var token = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fingerprint)));
+        return new DomainRemovalImpactDto(domain.DomainNormalized!, name, others, releases, quota,
+            releases ? Math.Max(0, quota.Used - 1) : quota.Used, token);
+    }
+
+    public Task<WidgetOperationResult> GetRemovalImpactAsync(string owner, string key, string? value) =>
+        RemoveDomainCore(owner, key, value, null, true);
+
+    public Task<WidgetOperationResult> DeleteDomainAsync(string owner, string key, string? value, string? confirmationToken = null) =>
+        RemoveDomainCore(owner, key, value, confirmationToken, false);
+
+    private async Task<WidgetOperationResult> RemoveDomainCore(string owner, string key, string? value,
+        string? confirmationToken, bool preview)
+    {
+        var host = Host(value);
+        if (host is null) return R(WidgetOperationOutcome.Invalid, new { success = false, message = "Invalid domain." });
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        if (!await Owns(owner, key)) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Widget not found." });
         var domain = await Domains(owner).FirstOrDefaultAsync(x => x.DomainNormalized == host);
         if (domain is null) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Domain not found." });
         var map = await Maps(owner, key).FirstOrDefaultAsync(x => x.DomainTokenId == domain.DomainTokenId);
         if (map is null) return R(WidgetOperationOutcome.NotFound, new { success = false, message = "Domain is not assigned to widget." });
+        var impact = await BuildRemovalImpact(owner, key, domain, map);
+        if (preview) { await tx.CommitAsync(); return R(WidgetOperationOutcome.Ok, new { success = true, impact }); }
+        if (!string.Equals(confirmationToken, impact.ConfirmationToken, StringComparison.Ordinal))
+            return R(WidgetOperationOutcome.Conflict, new { success = false, code = "DOMAIN_REMOVAL_CONFIRMATION_REQUIRED",
+                message = "Confirm the current domain removal impact before continuing.", impact });
         map.IsActive = false; map.IsVisible = false;
-        var other = await db.AskpearlsPortalUserWebsiteWidgetDomainMapLists.AnyAsync(x => x.OwnerUserTokenId == owner && x.DomainTokenId == domain.DomainTokenId && x.WidgetDomainMapTokenId != map.WidgetDomainMapTokenId && x.IsActive == true && x.IsVisible == true);
-        if (!other) { domain.IsActive = false; domain.IsVisible = false; }
-        await db.SaveChangesAsync(); await tx.CommitAsync();
-        return R(WidgetOperationOutcome.Ok, new { success = true, domain = host });
+        if (impact.ReleasesDomain) { domain.IsActive = false; domain.IsVisible = false; }
+        await db.SaveChangesAsync();
+        var quota = await Quota(owner);
+        await tx.CommitAsync();
+        return R(WidgetOperationOutcome.Ok, new { success = true, domain = host, releasedDomain = impact.ReleasesDomain, quota });
     }
     private async Task<AskpearlsPortalUserAccountDomainList?> Mapped(string owner, string key, string? value)
     {
