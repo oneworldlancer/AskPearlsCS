@@ -85,6 +85,12 @@ builder.Services.AddScoped<    IWidgetDecisionUsage_Repository,    WidgetDecisio
 builder.Services.AddScoped<MeteredWidgetDecisionService>();
 
 
+
+builder.Services.AddScoped<IWidgetBrandingEntitlement>(sp =>
+    new WidgetBrandingEntitlement(
+        sp.GetRequiredService<ISubscription_Repository>(),
+        new[] { "Professional", "Premium" }));
+
 // ========================================
 // ACCOUNT & SETTINGS - BLL / DAL
 // ========================================

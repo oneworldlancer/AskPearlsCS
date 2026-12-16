@@ -330,8 +330,8 @@
             ? design.theme
             : "custom";
         designConfig.theme = theme;
-        const themeBackground = theme === "dark" ? "#15231E"
-            : theme === "light" ? "#FFFFFF" : design.background;
+        const themeBackground = hex(design.background) ? design.background
+            : theme === "dark" ? "#15231E" : "#FFFFFF";
         const configuredText = hex(design.text) ? design.text : "#17212B";
         // Theme chooses a readable default only when the saved text color is
         // still the original default. Explicit merchant text colors win.
@@ -344,14 +344,14 @@
         if (hex(themeText)) hostStyle.setProperty("--ap-text", themeText);
         if (theme === "dark") {
             hostStyle.setProperty("--ap-answer-bg", "#20342D");
-            hostStyle.setProperty("--ap-answer-text", configuredText);
+            hostStyle.setProperty("--ap-answer-text", themeText);
             hostStyle.setProperty("--ap-answer-border", "#496157");
             hostStyle.setProperty("--ap-answer-hover", "#2B443A");
             hostStyle.setProperty("--ap-muted-text", "#B9C8C0");
             hostStyle.setProperty("--ap-progress-bg", "#344740");
         } else if (theme === "light") {
             hostStyle.setProperty("--ap-answer-bg", "#FFFFFF");
-            hostStyle.setProperty("--ap-answer-text", "#17212B");
+            hostStyle.setProperty("--ap-answer-text", themeText);
             hostStyle.setProperty("--ap-answer-border", "#D0D5DD");
             hostStyle.setProperty("--ap-answer-hover", "#EFF6FF");
             hostStyle.setProperty("--ap-muted-text", "#667085");
@@ -385,16 +385,16 @@
             buttonRadius
         );
         if (typeof design.heading === "string" && design.heading.trim()) {
-            designConfig.heading = design.heading.trim();
+            designConfig.heading = optionalText(design.heading);
         }
         if (typeof design.description === "string") {
-            designConfig.description = design.description.trim();
+            designConfig.description = optionalText(design.description);
         }
         if (typeof design.buttonText === "string") {
-            designConfig.buttonText = design.buttonText.trim();
+            designConfig.buttonText = optionalText(design.buttonText);
         }
         if (typeof design.footer === "string") {
-            designConfig.footer = design.footer.trim();
+            designConfig.footer = optionalText(design.footer);
         }
         hostStyle.setProperty(
             "--ap-shadow",
@@ -494,8 +494,14 @@
         return escapeHtml(value);
     }
 
+    // Optional database strings use "0" as the empty sentinel.
+    function optionalText (value) {
+        return typeof value === "string" && value.trim() !== "0" ? value.trim() : "";
+    }
+
     function safeHttpUrl (value) {
-        if (!value) return "";
+        value = optionalText(value);
+        if (!value || !/^https?:\/\//i.test(value)) return "";
 
         try {
             const url = new URL(value, window.location.href);
@@ -513,16 +519,14 @@
 
     function getWidgetTitle () {
         return designConfig.heading ||
-            config?.widget?.title ||
-            config?.widget?.name ||
+            optionalText(config?.widget?.title) ||
+            optionalText(config?.widget?.name) ||
             "Find Your Perfect Match";
     }
 
     function getWidgetSubtitle () {
-        return designConfig.description ||
-            config?.widget?.subtitle ||
-            config?.widget?.description ||
-            "";
+        return designConfig.description ?? (optionalText(config?.widget?.subtitle) ||
+            optionalText(config?.widget?.description));
     }
 
     function renderWelcome () {
@@ -530,9 +534,9 @@
 
         const card = document.createElement("div");
         card.className = "ap-card";
-        const description = designConfig.description || getWidgetSubtitle();
+        const description = getWidgetSubtitle();
         const buttonText = designConfig.buttonText || "Get started";
-        const footer = designConfig.footer || "Powered by AskPearls";
+        const footer = designConfig.footer ?? "Powered by AskPearls";
 
         card.innerHTML = `
             <div class="ap-head">
@@ -952,23 +956,25 @@
         const imageUrl = safeHttpUrl(recommendation.imageUrl);
         const productUrl = safeHttpUrl(recommendation.url);
 
-        const name = recommendation.name ||
+        const name = optionalText(recommendation.name) ||
             "Your Recommended Product";
 
-        const description = recommendation.shortDescription ||
-            recommendation.description ||
-            "This recommendation matches your preferences.";
+        const description = optionalText(recommendation.shortDescription) ||
+            optionalText(recommendation.description);
 
-        const ctaText = recommendation.ctaText ||
-            "View Recommendation";
+        const ctaText = optionalText(recommendation.ctaText);
 
-        const highlights = Array.isArray(recommendation.highlights)
-            ? recommendation.highlights
-            : [];
-
-        const reasons = Array.isArray(recommendation.reasons)
-            ? recommendation.reasons
-            : [];
+        const uniqueText = (items, excluded = []) => {
+            const seen = new Set(excluded.map(x => x.toLowerCase()));
+            return (Array.isArray(items) ? items : []).map(optionalText).filter(x => {
+                const key = x.toLowerCase();
+                if (!x || seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+        };
+        const reasons = uniqueText(recommendation.reasons, [description]);
+        const highlights = uniqueText(recommendation.highlights, [description, ...reasons]);
 
         root.querySelector(".ap-card")?.remove();
 
@@ -999,9 +1005,7 @@
                     ${ escapeHtml(name) }
                 </div>
 
-                <div class="ap-result-short">
-                    ${ escapeHtml(description) }
-                </div>
+                ${ description ? `<div class="ap-result-short">${ escapeHtml(description) }</div>` : "" }
 
                 <div class="ap-score">
                     Decision score: ${ score } / ${ maximumScore }
@@ -1033,7 +1037,7 @@
                 ` : "" }
 
                 <div class="ap-result-actions">
-                    ${ productUrl ? `
+                    ${ productUrl && ctaText ? `
                         <a class="ap-cta"
                            id="ap-result-cta"
                            href="${ escapeAttr(productUrl) }"
@@ -1054,6 +1058,11 @@
 
         root.appendChild(card);
 
+        const image = card.querySelector(".ap-result-image");
+        if (image) {
+            image.addEventListener("error", () => image.remove(), { once: true });
+            if (image.complete && image.naturalWidth === 0) image.remove();
+        }
         const cta = card.querySelector("#ap-result-cta");
 
         if (cta) {
