@@ -233,6 +233,7 @@
             lockedInputs.clear();
         }
         state.busy = Boolean(busy);
+        applyBrandingLocks();
         updateSaveButton();
 
         if (el.select) {
@@ -531,6 +532,57 @@
         }
     }
 
+    const brandingKeys = ["brandName", "headerTitle", "logoUrl", "brandIcon", "footer", "hideAskPearlsBranding"];
+    let brandingAllowed = false;
+    let brandingReady = false;
+    const optional = v => typeof v === "string" && v.trim() !== "0" ? v.trim() : "";
+    const brandingDefaults = {brandName:"", headerTitle:"AskPearls Assistant", logoUrl:"", brandIcon:"stars", footer:"Powered by AskPearls", hideAskPearlsBranding:false};
+    function installBranding () {
+        const panel = el.primary?.closest("[data-wb-panel]");
+        if (!panel) return;
+        const group = document.createElement("fieldset");
+        group.style.cssText = "display:grid;gap:12px;margin:16px 0;min-width:0";
+        const legend = document.createElement("legend"); legend.textContent = "Widget branding and typography"; group.append(legend);
+        const note = document.createElement("p"); group.append(note); el.brandingNote = note;
+        for (const [key, labelText, type, choices, max] of [
+            ["font","Font","select",[["system","System"],["Inter, Arial, sans-serif","Inter"],["Arial, sans-serif","Arial"],["Georgia, serif","Georgia"],["Verdana, sans-serif","Verdana"]]],
+            ["brandName","Company name","text",null,100], ["headerTitle","Assistant header title","text",null,80],
+            ["logoUrl","Company logo (HTTPS URL)","url",null,2048],
+            ["brandIcon","Assistant icon","select",[["stars","Stars"],["building","Building"],["chat","Chat"],["robot","Robot"]]],
+            ["footer","Custom footer text","text",null,80], ["hideAskPearlsBranding","Remove Powered by AskPearls","checkbox"]
+        ]) {
+            const label = document.createElement("label"); label.style.cssText="display:grid;gap:6px";
+            const caption = document.createElement("span"); caption.textContent=labelText;
+            const input = document.createElement(type === "select" ? "select" : "input");
+            input.id = "wbBranding_" + key; input.className = type === "select" ? "form-select" : type === "checkbox" ? "form-check-input" : "form-control";
+            if (type === "select") choices.forEach(([v,t])=>input.add(new Option(t,v))); else input.type=type;
+            if (max) input.maxLength=max;
+            label.append(caption,input); group.append(label); el[key]=input;
+            input.addEventListener("input",markDirty); input.addEventListener("change",markDirty);
+        }
+        panel.append(group); resetBranding(null); applyBrandingLocks();
+    }
+    function resetBranding(source) {
+        for (const key of brandingKeys) {
+            const v=field(source,key,key[0].toUpperCase()+key.slice(1));
+            setValue(el[key], key === "hideAskPearlsBranding" ? v === true : optional(v) || (v === undefined ? brandingDefaults[key] : key === "headerTitle" || key === "brandIcon" ? brandingDefaults[key] : ""));
+        }
+        const font=field(source,"font","Font");
+        setValue(el.font, Array.from(el.font?.options || []).some(o=>o.value===font) ? font : "Inter, Arial, sans-serif");
+    }
+    function applyBrandingLocks() {
+        for (const key of brandingKeys) if(el[key]) el[key].disabled=state.busy || !brandingAllowed;
+        if(el.brandingNote) el.brandingNote.textContent = !brandingReady ? "Branding permissions unavailable. Retry by reopening this page." : brandingAllowed ? "Professional / Premium branding enabled." : "Company branding and custom footer require Professional or Premium. Powered by AskPearls is mandatory.";
+    }
+    async function refreshBrandingPermissions() {
+        brandingReady=false; brandingAllowed=false; applyBrandingLocks();
+        try {
+            const p=await portalRequest("widgets/branding-permissions");
+            brandingAllowed=["companyName","companyLogo","customAssistantIcon","customFooterText","removeAskPearlsBranding"].every(k=>p[k]===true);
+            brandingReady=true;
+        } catch(error) { console.warn("Branding permissions unavailable",error); }
+        applyBrandingLocks(); updatePreview();
+    }
     function currentSettings () {
         const selectedTheme = theme();
         const dark = selectedTheme === "dark";
@@ -547,7 +599,7 @@
             primary: value(el.primary, "#16a085"),
             background,
             text,
-            font: "Inter, Arial, sans-serif",
+            font: value(el.font, "Inter, Arial, sans-serif") || "Inter, Arial, sans-serif",
             fontSize: 16,
             radius: 16,
             shadow: true,
@@ -558,7 +610,9 @@
             heading: value(el.title),
             description: value(el.description),
             buttonText: value(el.buttonText, "Get Started"),
-            footer: state.loadedDesign?.footer || "Powered by AskPearls",
+            ...brandingDefaults,
+            ...(brandingAllowed ? Object.fromEntries(brandingKeys.map(k=>[k, k === "hideAskPearlsBranding" ? value(el[k],false) : optional(value(el[k],brandingDefaults[k]))])) : {}),
+            logoDataUrl: "",
             theme: selectedTheme,
             showTitle: value(el.showTitle, true),
             showDescription: value(el.showDescription, true),
@@ -583,8 +637,8 @@
 
         if (el.previewDescription) {
             el.previewDescription.textContent =
-                settings.description || "Your description";
-            el.previewDescription.hidden = !settings.showDescription;
+                optional(settings.description);
+            el.previewDescription.hidden = !settings.showDescription || !optional(settings.description);
         }
 
         if (el.previewPrimary) {
@@ -650,14 +704,9 @@
         }
 
         if (el.previewFooter) {
-            const footer = settings.footer || "Powered by AskPearls";
-
-            el.previewFooter.textContent =
-                settings.hideAskPearlsBranding
-                    ? footer
-                    : footer.toLowerCase().includes("askpearls")
-                        ? footer
-                        : footer + " · AskPearls";
+            const footer = optional(settings.footer);
+            el.previewFooter.textContent = [footer !== "Powered by AskPearls" ? footer : "", settings.hideAskPearlsBranding ? "" : "Powered by AskPearls"].filter(Boolean).join(" · ");
+            el.previewFooter.hidden = !el.previewFooter.textContent;
         }
 
         // Explicit child colors prevent the Portal theme from overriding
@@ -684,6 +733,7 @@
                 "important"
             );
 
+            el.previewWidget.style.fontFamily = settings.font === "system" ? "system-ui, sans-serif" : settings.font;
             el.previewWidget.dataset.theme = settings.theme;
             el.previewWidget.dataset.corners = settings.buttonShape;
             el.previewWidget.dataset.position = settings.position;
@@ -769,6 +819,7 @@
         setValue(el.showDescription, true);
         setValue(el.showIntroduction, true);
 
+        resetBranding(null);
         setCustomColors(null);
         setTheme("light");
         updatePreview();
@@ -868,6 +919,7 @@
 
         state.loadedDesign = { ...source };
         setCustomColors(source);
+        resetBranding(source);
 
         const mappings = [
             [ "primary", "primary", "Primary" ],
@@ -1034,6 +1086,10 @@
         const title = value(el.title);
         const description = value(el.description);
 
+        if (!brandingReady) return "Branding permissions could not be verified. Reopen the builder and retry.";
+        if (!brandingAllowed && state.loadedDesign && (optional(state.loadedDesign.brandName) || optional(state.loadedDesign.logoUrl) || optional(state.loadedDesign.logoDataUrl) || !["", "AskPearls Assistant"].includes(optional(state.loadedDesign.headerTitle)) || !["", "stars"].includes(optional(state.loadedDesign.brandIcon)) || !["", "Powered by AskPearls"].includes(optional(state.loadedDesign.footer)) || state.loadedDesign.hideAskPearlsBranding === true)) return "This draft contains saved premium branding. Upgrade to edit it without losing branding settings.";
+        const settings=currentSettings();
+        if (settings.logoUrl) { try { const u=new URL(settings.logoUrl); if(u.protocol!=="https:" || u.username || u.password) throw new Error(); } catch { return "Enter a valid HTTPS company logo URL."; } }
         if (!name) return "Enter an internal widget name.";
 
         if (name.length > 100) {
@@ -1574,6 +1630,8 @@
         actionBar = window.AskPearlsWidgetActionBar?.mount(root, handleWidgetAction);
         void refreshActionQuota();
         installCustomColors();
+        installBranding();
+        await refreshBrandingPermissions();
         bindEvents();
         setStep(0);
         updatePreview();

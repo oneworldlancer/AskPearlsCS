@@ -14,6 +14,8 @@ public interface IWidget_Repository
     Task<WidgetOperationResult> UpdateWidgetBasicsAsync(string ownerUserTokenId, string publicKey, UpdateWidgetBasicsRequest? request);
     Task<WidgetOperationResult> SaveDesignDraftAsync(string ownerUserTokenId, string publicKey, WidgetDesignDraftRequest? request);
     Task<WidgetOperationResult> PublishDesignDraftAsync(string ownerUserTokenId, string publicKey);
+    Task<WidgetOperationResult> GetBrandingPermissionsAsync(string ownerUserTokenId);
+    Task<WidgetOperationResult> GetEffectivePublishedDesignAsync(string publicKey);
     Task<WidgetOperationResult> GetPublishingReadinessAsync(string ownerUserTokenId, string publicKey);
     Task<WidgetOperationResult> GetDesignDraftAsync(string ownerUserTokenId, string publicKey);
     Task<WidgetOperationResult> GetQuestionDraftAsync(string ownerUserTokenId, string publicKey, IReadOnlyList<Question> publishedQuestions);

@@ -20,7 +20,31 @@ public class Widget_Repository : IWidget_Repository
     public Widget_Repository(DBContextModel dbContext, IWidgetBrandingEntitlement? brandingEntitlement = null)
     {
         _dbContext = dbContext;
-        _brandingEntitlement = brandingEntitlement;
+        _brandingEntitlement = brandingEntitlement ?? new WidgetBrandingEntitlement(new Subscription_Repository(dbContext), new[] { "Professional", "Premium" });
+    }
+
+    public async Task<WidgetOperationResult> GetBrandingPermissionsAsync(string ownerUserTokenId)
+    {
+        var allowed = _brandingEntitlement is not null && await _brandingEntitlement.CanUseWhiteLabelAsync(ownerUserTokenId);
+        return Ok(new { success = true, customColors = true, customFonts = true, widgetTitleAndDescription = true,
+            companyName = allowed, companyLogo = allowed, customAssistantIcon = allowed,
+            customFooterText = allowed, removeAskPearlsBranding = allowed });
+    }
+
+    public async Task<WidgetOperationResult> GetEffectivePublishedDesignAsync(string publicKey)
+    {
+        var widget = await _dbContext.AskpearlsPortalUserWebsiteWidgetLists.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.WidgetPublicKey == publicKey && x.WidgetStatusCode == "published" && x.IsActive == true && x.IsVisible == true);
+        if (widget is null) return NotFound(new { success = false, message = "Published widget not found." });
+        var version = await _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.WidgetTokenId == widget.WidgetTokenId && x.WidgetPublicKey == publicKey &&
+                x.WidgetVersionNumber == widget.WidgetPublishedVersion && x.WidgetStatusCode == "published" && x.IsActive == true && x.IsVisible == true);
+        if (version is null || !IsValidStoredDesign(version.WidgetConfigurationJson))
+            return Conflict(new { success = false, message = "Published design is invalid." });
+        var design = JsonSerializer.Deserialize<WidgetDesignDraftRequest>(version.WidgetConfigurationJson!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        var allowed = _brandingEntitlement is not null && await _brandingEntitlement.CanUseWhiteLabelAsync(widget.OwnerUserTokenId ?? "");
+        return Ok(new { success = true, versionNumber = version.WidgetVersionNumber,
+            configuration = WidgetBrandingPolicy.Effective(design, allowed), whiteLabelAllowed = allowed });
     }
 
     public async Task<Widget?> GetPublishedWidgetAsync(string publicKey)
@@ -1849,15 +1873,11 @@ public class Widget_Repository : IWidget_Repository
 
 
     private static bool HasPremiumBranding(WidgetDesignDraftRequest v) =>
-        !string.IsNullOrWhiteSpace(v.BrandName) ||
-        v.HeaderTitle != "AskPearls Assistant" ||
-        !string.IsNullOrWhiteSpace(v.LogoDataUrl) ||
-        !string.IsNullOrWhiteSpace(v.LogoUrl) ||
-        v.BrandIcon != "stars" || v.HideAskPearlsBranding;
+        WidgetBrandingPolicy.HasRestrictedSettings(v);
 
     private static bool IsValidLogoUrl(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return true;
+        if (string.IsNullOrWhiteSpace(url) || url.Trim() == "0") return true;
         if (url.Length > 2048 || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
         return uri.Scheme == Uri.UriSchemeHttps &&
                !string.IsNullOrWhiteSpace(uri.Host) &&
@@ -1868,7 +1888,7 @@ public class Widget_Repository : IWidget_Repository
     }
 
     private static bool IsValidLogo(string? data) =>
-        string.IsNullOrEmpty(data) ||
+        string.IsNullOrWhiteSpace(data) || data.Trim() == "0" ||
         (data.Length <= 110000 &&
          (data.StartsWith("data:image/png;base64,", StringComparison.Ordinal) ||
           data.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) ||
@@ -1945,7 +1965,7 @@ public class Widget_Repository : IWidget_Repository
         if (value.BrandName is null || value.HeaderTitle is null ||
             value.LogoDataUrl is null || value.LogoUrl is null || value.BrandIcon is null ||
             value.BrandName.Length > 100 || value.HeaderTitle.Length > 80 ||
-            value.BrandIcon is not ("stars" or "building" or "chat" or "robot" or "custom") ||
+            value.BrandIcon is not ("0" or "" or "stars" or "building" or "chat" or "robot" or "custom") ||
             !IsValidLogoUrl(value.LogoUrl) ||
             !IsValidLogo(value.LogoDataUrl)) return false;
 

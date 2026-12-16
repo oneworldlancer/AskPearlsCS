@@ -185,7 +185,8 @@
         .ap-welcome { padding: 22px 20px 18px; }
         .ap-welcome-description { margin: 10px 0 18px; line-height: 1.55; }
         .ap-welcome-start { width: 100%; }
-        .ap-footer { margin-top: 16px; color: #667085; font-size: 11px; text-align: center; }
+        .ap-footer { padding: 10px 16px; color: var(--ap-muted-text, #667085); font-size: 11px; text-align: center; }
+        .ap-company-logo { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; margin-right: 6px; }
 
         .ap-error { color: #b42318; }
 
@@ -422,8 +423,9 @@
     const designConfig = {};
 
     async function loadPublishedDesign () {
+        designConfig.whiteLabelAllowed = false;
         const response = await fetch(
-            `${ apiUrl }/api/widgets/${ encodeURIComponent(publicKey) }/design`,
+            `${ apiUrl }/api/widgets/${ encodeURIComponent(publicKey) }/effective-design`,
             { method: "GET", headers: { "Accept": "application/json" } }
         );
         if (!response.ok) {
@@ -434,6 +436,12 @@
         let design = data.configurationJson || data.ConfigurationJson || data.configuration;
         if (typeof design === "string") design = JSON.parse(design);
         applyPublishedDesign(design);
+        designConfig.whiteLabelAllowed = data.whiteLabelAllowed === true;
+        designConfig.brandName = optionalText(design?.brandName);
+        designConfig.headerTitle = optionalText(design?.headerTitle);
+        designConfig.logoUrl = optionalText(design?.logoUrl);
+        designConfig.brandIcon = optionalText(design?.brandIcon);
+        designConfig.hideAskPearlsBranding = design?.hideAskPearlsBranding === true;
     }
 
     // ----------------------------------------------------------
@@ -529,6 +537,40 @@
             optionalText(config?.widget?.description));
     }
 
+    function applyBranding(card) {
+        const allowed = designConfig.whiteLabelAllowed === true;
+        const brand = card.querySelector(".ap-brand");
+        if (brand) {
+            brand.replaceChildren();
+            const logo = allowed ? safeHttpUrl(designConfig.logoUrl) : "";
+            const icons = { stars: "✦", building: "▣", chat: "☏", robot: "⚙", custom: "✦" };
+            const icon = document.createElement("span");
+            icon.textContent = icons[allowed ? designConfig.brandIcon : "stars"] || "✦";
+            icon.setAttribute("aria-hidden", "true");
+            brand.appendChild(icon);
+            if (logo && logo.startsWith("https://")) {
+                const img = document.createElement("img");
+                img.src = logo; img.alt = ""; img.className = "ap-company-logo";
+                img.addEventListener("error", () => { img.remove(); icon.hidden = false; }, { once: true });
+                brand.appendChild(img); icon.hidden = true;
+                if (img.complete && !img.naturalWidth) { img.remove(); icon.hidden = false; }
+            }
+            const title = allowed ? designConfig.headerTitle || "AskPearls Assistant" : "AskPearls Assistant";
+            brand.appendChild(document.createTextNode(" " + title));
+            if (allowed && designConfig.brandName && designConfig.brandName !== title) {
+                const name = document.createElement("div"); name.textContent = designConfig.brandName; brand.appendChild(name);
+            }
+        }
+        const footer = document.createElement("div"); footer.className = "ap-footer";
+        const custom = allowed ? optionalText(designConfig.footer) : "";
+        if (custom && custom !== "Powered by AskPearls") footer.appendChild(document.createTextNode(custom));
+        if (!allowed || !designConfig.hideAskPearlsBranding) {
+            if (footer.textContent) footer.appendChild(document.createTextNode(" · "));
+            footer.appendChild(document.createTextNode("Powered by AskPearls"));
+        }
+        if (footer.textContent) card.appendChild(footer);
+    }
+
     function renderWelcome () {
         root.querySelector(".ap-card")?.remove();
 
@@ -536,7 +578,6 @@
         card.className = "ap-card";
         const description = getWidgetSubtitle();
         const buttonText = designConfig.buttonText || "Get started";
-        const footer = designConfig.footer ?? "Powered by AskPearls";
 
         card.innerHTML = `
             <div class="ap-head">
@@ -546,7 +587,6 @@
             <div class="ap-welcome">
                 ${ description ? `<p class="ap-welcome-description">${ escapeHtml(description) }</p>` : "" }
                 <button type="button" class="ap-cta ap-welcome-start">${ escapeHtml(buttonText) }</button>
-                ${ footer ? `<div class="ap-footer">${ escapeHtml(footer) }</div>` : "" }
             </div>
         `;
 
@@ -555,6 +595,7 @@
             renderQuestion();
         });
 
+        applyBranding(card);
         root.appendChild(card);
     }
 
@@ -635,6 +676,7 @@
         card.appendChild(header);
         card.appendChild(body);
 
+        applyBranding(card);
         root.appendChild(card);
     }
 
@@ -686,6 +728,7 @@
             card.appendChild(actions);
         }
 
+        applyBranding(card);
         root.appendChild(card);
     }
 
@@ -832,6 +875,7 @@
             return;
         }
 
+        applyBranding(card);
         root.appendChild(card);
     }
 
@@ -1056,6 +1100,7 @@
             </div>
         `;
 
+        applyBranding(card);
         root.appendChild(card);
 
         const image = card.querySelector(".ap-result-image");

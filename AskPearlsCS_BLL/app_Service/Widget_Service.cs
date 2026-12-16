@@ -25,6 +25,9 @@ public class Widget_Service : IWidget_Service
         => _widgetRepository.SaveDesignDraftAsync(ownerUserTokenId, publicKey, request);
     public Task<WidgetOperationResult> PublishDesignDraftAsync(string ownerUserTokenId, string publicKey)
         => _widgetRepository.PublishDesignDraftAsync(ownerUserTokenId, publicKey);
+    public Task<WidgetOperationResult> GetBrandingPermissionsAsync(string ownerUserTokenId) => _widgetRepository.GetBrandingPermissionsAsync(ownerUserTokenId);
+    public Task<WidgetOperationResult> GetEffectivePublishedDesignAsync(string publicKey) => _widgetRepository.GetEffectivePublishedDesignAsync(publicKey);
+
     public Task<WidgetOperationResult> GetPublishingReadinessAsync(string ownerUserTokenId, string publicKey)
         => _widgetRepository.GetPublishingReadinessAsync(ownerUserTokenId, publicKey);
     public Task<WidgetOperationResult> GetDesignDraftAsync(string ownerUserTokenId, string publicKey)
