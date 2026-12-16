@@ -951,7 +951,13 @@ public class Widget_Repository : IWidget_Repository
     }
 
 
-    public async Task<WidgetOperationResult> PublishDesignDraftAsync(string ownerUserTokenId, string publicKey)
+    public Task<WidgetOperationResult> PublishDesignDraftAsync(string ownerUserTokenId, string publicKey)
+        => ValidateOrPublishAsync(ownerUserTokenId, publicKey, false);
+
+    public Task<WidgetOperationResult> GetPublishingReadinessAsync(string ownerUserTokenId, string publicKey)
+        => ValidateOrPublishAsync(ownerUserTokenId, publicKey, true);
+
+    private async Task<WidgetOperationResult> ValidateOrPublishAsync(string ownerUserTokenId, string publicKey, bool readinessOnly)
     {
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var widget = await _dbContext.AskpearlsPortalUserWebsiteWidgetLists
@@ -1040,6 +1046,10 @@ public class Widget_Repository : IWidget_Repository
         }
         if (errors.Count > 0)
             return Conflict(new { success = false, code = "WIDGET_NOT_READY", message = string.Join(" ", errors.Distinct()), errors = errors.Distinct().ToArray() });
+
+        // The readiness endpoint never changes tracked entities or saves data.
+        if (readinessOnly)
+            return Ok(new { success = true, ready = true, versionNumber = draft.WidgetVersionNumber, errors = Array.Empty<string>() });
 
         var published = await _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists
             .Where(x => x.WidgetTokenId == widget.WidgetTokenId &&
