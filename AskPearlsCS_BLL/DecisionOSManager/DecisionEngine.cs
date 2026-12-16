@@ -1,123 +1,74 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Linq;
 
 namespace AskPearlsCS_BLL.DecisionOSManager
 {
     public class DecisionEngine : IDecisionEngine
     {
         private const int MaxScorePerQuestion = 50;
+        private static readonly StringComparer Comparer = StringComparer.OrdinalIgnoreCase;
 
-        public DecisionResult Evaluate(
-            IEnumerable<DecisionQuestion> questions,
+        public DecisionResult Evaluate(IEnumerable<DecisionQuestion> questions,
             IEnumerable<DecisionRecommendation> recommendations,
             Dictionary<string, string> answers)
         {
-            var questionList = questions?.ToList()
-                ?? new List<DecisionQuestion>();
-
-            var recommendationList = recommendations?.ToList()
-                ?? new List<DecisionRecommendation>();
-
-            answers ??= new Dictionary<string, string>();
-
-            var maximumScore =
-                questionList.Count * MaxScorePerQuestion;
-
-            var results = new List<RecommendationResult>();
-
-            foreach (var recommendation in recommendationList)
+            var keys = (questions ?? Enumerable.Empty<DecisionQuestion>())
+                .Select(q => q.Key).Where(k => !string.IsNullOrWhiteSpace(k))
+                .Distinct(Comparer).ToArray();
+            var items = (recommendations ?? Enumerable.Empty<DecisionRecommendation>())
+                .Where(r => !string.IsNullOrWhiteSpace(r.Key))
+                .GroupBy(r => r.Key, Comparer).Select(g => g.First())
+                .OrderBy(r => r.Key, Comparer).ToArray();
+            var maximum = keys.Length * MaxScorePerQuestion;
+            var results = items.Select(r => new RecommendationResult
             {
-                var score = 0;
-
-                var reasons = new List<string>();
-
-                foreach (var rule in recommendation.Rules)
+                Key = r.Key, Name = r.Name, ImageUrl = r.ImageUrl, Url = r.Url,
+                ShortDescription = r.ShortDescription, Description = r.Description,
+                CtaText = r.CtaText, Highlights = r.Highlights.ToList(),
+                Score = 0, MaximumScore = maximum, Percentage = 0,
+                Reasons = new List<string>()
+            }).ToArray();
+            if (maximum == 0 || items.Length == 0 || answers == null)
+                return new DecisionResult { Success = false };
+            foreach (var key in keys)
+            {
+                var submitted = answers.FirstOrDefault(a => Comparer.Equals(a.Key, key)).Value;
+                if (string.IsNullOrWhiteSpace(submitted)) continue;
+                var matches = items.Select((r, i) => new
                 {
-                    if (string.IsNullOrWhiteSpace(rule.QuestionKey))
-                        continue;
-
-                    if (!answers.TryGetValue(
-                            rule.QuestionKey,
-                            out var visitorAnswer))
+                    Index = i,
+                    Rules = r.Rules.Where(rule => rule.Score > 0 &&
+                        Comparer.Equals(rule.QuestionKey, key) &&
+                        Comparer.Equals(rule.AnswerValue, submitted)).ToArray()
+                }).Where(m => m.Rules.Length > 0).ToArray();
+                if (matches.Length == 0) continue;
+                var share = MaxScorePerQuestion / matches.Length;
+                var remainder = MaxScorePerQuestion % matches.Length;
+                for (var i = 0; i < matches.Length; i++)
+                {
+                    var result = results[matches[i].Index];
+                    var points = share + (i < remainder ? 1 : 0);
+                    result.Score += points;
+                    if (points == 0) continue;
+                    foreach (var rule in matches[i].Rules)
                     {
-                        continue;
-                    }
-
-                    if (!string.Equals(
-                            visitorAnswer,
-                            rule.AnswerValue,
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    score += rule.Score;
-
-                    if (!string.IsNullOrWhiteSpace(rule.Reason))
-                    {
-                        reasons.Add(rule.Reason);
+                        var reason = rule.Reason?.Trim();
+                        if (!string.IsNullOrEmpty(reason) && reason != "0" &&
+                            !result.Reasons.Contains(reason, Comparer))
+                            result.Reasons.Add(reason);
                     }
                 }
-
-                var percentage = 0;
-
-                if (maximumScore > 0)
-                {
-                    percentage = (int)Math.Round(
-                        (double)score / maximumScore * 100);
-                }
-
-                percentage = Math.Clamp(
-                    percentage,
-                    0,
-                    100);
-
-                results.Add(new RecommendationResult
-                {
-                    Key = recommendation.Key,
-                    Name = recommendation.Name,
-
-                    ImageUrl = recommendation.ImageUrl,
-                    Url = recommendation.Url,
-
-                    ShortDescription =
-                        recommendation.ShortDescription,
-
-                    Description =
-                        recommendation.Description,
-
-                    CtaText =
-                        recommendation.CtaText,
-
-                    Highlights =
-                        recommendation.Highlights.ToList(),
-
-                    Score = score,
-
-                    MaximumScore = maximumScore,
-
-                    Percentage = percentage,
-
-                    Reasons = reasons
-                });
             }
-
-            var orderedResults = results
-                .OrderByDescending(x => x.Score)
-                .ThenBy(x => x.Key)
-                .ToList();
-
+            foreach (var result in results)
+                result.Percentage = (int)Math.Round(100.0 * result.Score / maximum,
+                    MidpointRounding.AwayFromZero);
+            var ordered = results.OrderByDescending(r => r.Score)
+                .ThenBy(r => r.Key, Comparer).ToList();
             return new DecisionResult
             {
-                Success = true,
-
-                MaximumScore = maximumScore,
-
-                Recommendations = orderedResults,
-
-                BestRecommendation =
-                    orderedResults.FirstOrDefault()
+                Success = true, MaximumScore = maximum, Recommendations = ordered,
+                BestRecommendation = ordered.FirstOrDefault(r => r.Score > 0)
             };
         }
     }
