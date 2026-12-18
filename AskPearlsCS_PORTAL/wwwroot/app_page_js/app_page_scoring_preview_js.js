@@ -1,242 +1,27 @@
-﻿(function () {
-    "use strict";
-    // Dashboard injects Razor partials via AJAX. Never initialize against an
-    // outdated/partially inserted Scoring & Preview DOM.
-    const roots = Array.from(document.querySelectorAll('.sp-page'));
-    const root = roots.findLast ? roots.findLast(el => el.isConnected) : roots.filter(el => el.isConnected).pop();
-    if (!root || root.dataset.initialized === 'true') return;
-
-    const requiredIds = [
-        'spWidgetSelect', 'spWidgetMessage', 'spWidgetVersion', 'spPageAlert',
-        'spWorkspace', 'spEditQuestion', 'spEditAnswer', 'spAllocationEditor',
-        'spAllocationTotal', 'spAllocationStatus', 'spAllocationBar',
-        'spResetAnswers', 'spResetAllocations', 'spVisitorAnswers',
-        'spQuestionCount', 'spMaximum', 'spRanking', 'spRankingEmpty',
-        'spBreakdownHead', 'spBreakdown', 'spBreakdownFooter'
-    ];
-    const missing = requiredIds.filter(id => !root.querySelector('#' + id));
-    if (missing.length) {
-        const msg = 'Scoring & Preview: outdated/incomplete Razor partial. Missing: ' + missing.join(', ');
-        console.error(msg);
-        const selector = root.querySelector('#spWidgetSelect');
-        const help = root.querySelector('#spWidgetMessage');
-        if (selector) {
-            selector.disabled = true;
-            selector.innerHTML = '<option value="">Page update required</option>';
-        }
-        if (help) help.textContent = 'The Dashboard loaded an outdated Scoring & Preview view. Replace the partial and reload.';
-        return; // Do not mark initialized; a later correct partial can initialize.
-    }
-    root.dataset.initialized = 'true';
-    const $ = id => root.querySelector('#' + id);
-    const MAX = 50;
-    const apiBase = (root.dataset.apiBase || '/Widget/Api').replace(/\/+$/, '');
-    const owner = (root.dataset.demoOwnerUserToken || '').trim();
-    const headers = { Accept: 'application/json' };
-    // Only the authenticated portal proxy should be used for production.
-    if (owner && !apiBase.startsWith('/Widget/Api')) headers[ 'X-Demo-Owner-User-Token' ] = owner;
-    let widgets = [], questions = [], recommendations = [], allocations = {}, visitorAnswers = {};
-    let requestSequence = 0;
-    const value = (obj, key) => obj?.[ key ] ?? obj?.[ key[ 0 ].toUpperCase() + key.slice(1) ];
-    const esc = input => String(input ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ ch ]));
-    const option = (id, text) => `<option value="${ esc(id) }">${ esc(text) }</option>`;
-    function alertMessage (message, kind = 'info') {
-        const el = $('spPageAlert'); el.className = `alert alert-${ kind }`; el.textContent = message;
-    }
-    function clearAlert () { $('spPageAlert').className = 'alert d-none'; $('spPageAlert').textContent = ''; }
-    async function getJson (path) {
-        const response = await fetch(apiBase + path, { headers, credentials: 'same-origin', cache: 'no-store' });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || data.success === false) throw new Error(data.message || `API request failed (${ response.status }).`);
-        return data;
-    }
-
-    function setVersion (widget) {
-        AskPearlsWidgetVersion.update("spWidgetVersion", widget);
-    }
-
-    async function loadWidgets () {
-        const select = $('spWidgetSelect'); select.disabled = true;
-        try {
-            const body = await getJson('/widgets');
-            const payload = body.data && typeof body.data === 'object' ? body.data : body;
-            widgets = (Array.isArray(payload.widgets) ? payload.widgets : []).map(w => ({
-                publicKey: String(value(w, 'publicKey') || ''),
-                name: String(value(w, 'name') || 'Untitled widget'),
-                versionNumber: value(w, 'versionNumber'),
-                draftVersionNumber: value(w, 'draftVersionNumber'),
-                publishedVersionNumber: value(w, 'publishedVersionNumber'),
-                hasDraft: Boolean(value(w, 'hasDraft')),
-                hasPublishedVersion: Boolean(value(w, 'hasPublishedVersion'))
-            })).filter(w => w.publicKey);
-            select.innerHTML = option('', '-- Select a widget --') + widgets.map(w => option(w.publicKey, w.name)).join('');
-            select.value = ''; select.disabled = widgets.length === 0;
-            $('spWidgetMessage').textContent = widgets.length ? 'Choose a widget to load its questions and recommendations.' : 'No widgets found. Create a widget first.';
-        } catch (error) {
-            select.innerHTML = option('', 'Widgets unavailable');
-            alertMessage(error.message, 'danger');
-        }
-    }
-    function normalizeQuestions (data) {
-        const payload = data.data && typeof data.data === 'object' ? data.data : data;
-        return (Array.isArray(payload.questions) ? payload.questions : []).map((q, i) => {
-            const rawOptions = value(q, 'options') || [];
-            const answers = (Array.isArray(rawOptions) ? rawOptions : []).map((a, j) => {
-                const text = typeof a === 'string' ? a : String(value(a, 'text') || value(a, 'label') || '');
-                return { id: String(j), text };
-            }).filter(a => a.text);
-            return { id: String(value(q, 'id') || value(q, 'key') || i), text: String(value(q, 'text') || `Question ${ i + 1 }`), answers };
-        }).filter(q => q.answers.length);
-    }
-    function normalizeRecommendations (data) {
-        const payload = data.data && typeof data.data === 'object' ? data.data : data;
-        return (Array.isArray(payload.items) ? payload.items : []).filter(r => value(r, 'active') === true).map((r, i) => ({
-            id: String(value(r, 'key') || value(r, 'id') || i),
-            name: String(value(r, 'name') || 'Untitled recommendation'),
-            description: String(value(r, 'description') || '')
-        })).filter(r => r.id);
-    }
-    function equalSplit () {
-        const n = recommendations.length;
-        if (!n) return [];
-        const base = Math.floor(MAX / n), remainder = MAX % n;
-        return recommendations.map((_, i) => base + (i < remainder ? 1 : 0));
-    }
-    function resetAllocations () {
-        allocations = {};
-        for (const q of questions) {
-            allocations[ q.id ] = {};
-            for (const a of q.answers) allocations[ q.id ][ a.id ] = equalSplit();
-        }
-        renderAllocationEditor(); renderResults();
-    }
-    function resetVisitorAnswers () {
-        visitorAnswers = {};
-        for (const q of questions) visitorAnswers[ q.id ] = q.answers[ 0 ].id;
-        renderVisitorAnswers(); renderResults();
-    }
-    function selectedQuestion () { return questions.find(q => q.id === $('spEditQuestion').value); }
-    function renderAnswerOptions () {
-        const q = selectedQuestion();
-        $('spEditAnswer').innerHTML = q ? q.answers.map(a => option(a.id, a.text)).join('') : '';
-        renderAllocationEditor();
-    }
-    function renderAllocationEditor () {
-        const q = selectedQuestion(), a = $('spEditAnswer').value;
-        const current = q && allocations[ q.id ]?.[ a ];
-        $('spAllocationEditor').innerHTML = current ? recommendations.map((r, i) => `<div class="col-12 col-md-4"><div class="sp-allocation-card"><label for="spPoints${ i }">${ esc(r.name) } points</label><input id="spPoints${ i }" class="form-control sp-point-input" type="number" min="0" max="${ MAX }" step="1" data-index="${ i }" value="${ current[ i ] }"><small class="text-muted d-block mt-2">${ esc(r.description) }</small></div></div>`).join('') : '';
-        root.querySelectorAll('.sp-point-input').forEach(input => input.addEventListener('input', () => {
-            const raw = input.value.trim(), number = Number(raw);
-            const valid = raw !== '' && Number.isInteger(number) && number >= 0 && number <= MAX;
-            input.classList.toggle('is-invalid', !valid);
-            current[ Number(input.dataset.index) ] = valid ? number : null;
-            updateAllocationStatus(); renderResults();
-        }));
-        updateAllocationStatus();
-    }
-    function validValues (values) {
-        return Array.isArray(values) && values.length === recommendations.length &&
-            values.every(v => Number.isInteger(v) && v >= 0 && v <= MAX) &&
-            values.reduce((sum, v) => sum + v, 0) === MAX;
-    }
-    function allValid () { return questions.every(q => q.answers.every(a => validValues(allocations[ q.id ]?.[ a.id ]))); }
-    function updateAllocationStatus () {
-        const q = selectedQuestion(), values = q && allocations[ q.id ]?.[ $('spEditAnswer').value ];
-        const validNumbers = values && values.every(v => Number.isInteger(v) && v >= 0 && v <= MAX);
-        const total = validNumbers ? values.reduce((s, n) => s + n, 0) : null;
-        $('spAllocationTotal').textContent = `${ total === null ? '—' : total } / ${ MAX }`;
-        $('spAllocationStatus').textContent = total === MAX ? '✓ Valid allocation' : total === null ? 'Enter whole numbers between 0 and 50.' : total < MAX ? `Add ${ MAX - total } points.` : `Remove ${ total - MAX } points.`;
-        $('spAllocationStatus').className = total === MAX ? 'sp-valid' : 'sp-invalid';
-        $('spAllocationBar').style.width = `${ total === null ? 0 : Math.min(100, total / MAX * 100) }%`;
-        $('spAllocationBar').classList.toggle('invalid', total !== MAX);
-    }
-    function renderVisitorAnswers () {
-        $('spVisitorAnswers').innerHTML = questions.map((q, i) => `<div class="col-12 col-md-4"><div class="sp-answer-card"><label for="spVisitor${ i }">${ esc(q.text) }</label><select id="spVisitor${ i }" class="form-select" data-question="${ esc(q.id) }">${ q.answers.map(a => option(a.id, a.text)).join('') }</select></div></div>`).join('');
-        root.querySelectorAll('#spVisitorAnswers select').forEach(select => {
-            select.value = visitorAnswers[ select.dataset.question ];
-            select.addEventListener('change', () => { visitorAnswers[ select.dataset.question ] = select.value; renderResults(); });
-        });
-    }
-    function renderResults () {
-        const valid = questions.length > 0 && recommendations.length > 0 && allValid() &&
-            questions.every(q => q.answers.some(a => a.id === visitorAnswers[ q.id ]));
-        $('spRankingEmpty').classList.toggle('d-none', valid);
-        $('spRanking').classList.toggle('d-none', !valid);
-        if (!valid) { $('spRanking').innerHTML = ''; $('spBreakdownHead').innerHTML = ''; $('spBreakdown').innerHTML = ''; $('spBreakdownFooter').innerHTML = ''; return; }
-        const max = questions.length * MAX;
-        const results = recommendations.map((r, i) => {
-            const score = questions.reduce((sum, q) => sum + allocations[ q.id ][ visitorAnswers[ q.id ] ][ i ], 0);
-            return { ...r, score, percentage: Math.round(score / max * 100), originalIndex: i };
-        }).sort((a, b) => b.score - a.score || a.originalIndex - b.originalIndex);
-        $('spRanking').innerHTML = results.map((r, i) => `<div class="sp-result ${ i === 0 ? 'sp-winner' : '' }"><div class="sp-result-top"><div class="d-flex align-items-center gap-3"><span class="sp-rank">${ i + 1 }</span><div><div class="fw-bold">${ esc(r.name) } ${ i === 0 ? '<span class="sp-valid ms-2">Top score</span>' : '' }</div><div class="text-muted small">${ esc(r.description) }</div></div></div><div class="text-end"><div class="sp-score">${ r.score } / ${ max }</div><div class="text-muted small">${ r.percentage }% of maximum</div></div></div><div class="sp-match-track"><div style="width:${ r.percentage }%"></div></div></div>`).join('');
-        $('spBreakdownHead').innerHTML = `<tr><th>Selected answer</th>${ recommendations.map(r => `<th>${ esc(r.name) }</th>`).join('') }</tr>`;
-        $('spBreakdown').innerHTML = questions.map(q => {
-            const answer = q.answers.find(a => a.id === visitorAnswers[ q.id ]);
-            const points = allocations[ q.id ][ visitorAnswers[ q.id ] ];
-            return `<tr><td><strong>${ esc(q.text) }</strong><div class="text-muted small">${ esc(answer?.text) }</div></td>${ points.map(n => `<td><span class="sp-points">${ n }</span> <small class="text-muted">pts</small></td>`).join('') }</tr>`;
-        }).join('');
-        const scores = recommendations.map((_, i) => questions.reduce((sum, q) => sum + allocations[ q.id ][ visitorAnswers[ q.id ] ][ i ], 0));
-        $('spBreakdownFooter').innerHTML = `<tr><th>Total score</th>${ scores.map(n => `<th>${ n } / ${ max }</th>`).join('') }</tr>`;
-    }
-    async function selectWidget () {
-        const key = $('spWidgetSelect').value;
-        const sequence = ++requestSequence;
-        $('spWorkspace').classList.add('d-none'); clearAlert();
-        const widget = widgets.find(w => w.publicKey === key);
-        setVersion(widget);
-        if (!widget) { $('spWidgetMessage').textContent = 'Choose the widget you want to preview.'; return; }
-        $('spWidgetMessage').textContent = `Loading ${ widget.name }…`;
-        try {
-            const encoded = encodeURIComponent(key);
-            const [ qData, rData ] = await Promise.all([
-                getJson(`/widgets/${ encoded }/draft/questions`),
-                getJson(`/widgets/${ encoded }/draft/recommendations`)
-            ]);
-            if (sequence !== requestSequence) return;
-            questions = normalizeQuestions(qData);
-            recommendations = normalizeRecommendations(rData);
-            if (!questions.length || !recommendations.length) {
-                alertMessage(!questions.length ? 'This widget has no answer options to score. Add questions and answers first.' : 'This widget has no active recommendations. Activate a recommendation first.', 'warning');
-                $('spWidgetMessage').textContent = widget.name;
-                return;
-            }
-            $('spQuestionCount').textContent = questions.length;
-            $('spMaximum').textContent = questions.length * MAX;
-            $('spEditQuestion').innerHTML = questions.map(q => option(q.id, q.text)).join('');
-            visitorAnswers = {};
-            for (const q of questions) visitorAnswers[ q.id ] = q.answers[ 0 ]?.id ?? '';
-            resetAllocations(); renderAnswerOptions(); renderVisitorAnswers(); renderResults();
-            $('spWorkspace').classList.remove('d-none');
-            $('spWidgetMessage').textContent = `${ questions.length } questions · ${ recommendations.length } active recommendations`;
-            alertMessage('Default allocations are evenly distributed for preview. They are not stored scoring rules.', 'info');
-        } catch (error) {
-            if (sequence !== requestSequence) return;
-            $('spWidgetMessage').textContent = 'Could not load widget data.';
-            alertMessage(error.message, 'danger');
-        }
-    }
-    // Create widget: use the Dashboard's existing Widget Builder navigation.
-    const createButton = $('spCreateWidgetButton');
-    if (createButton) {
-        createButton.addEventListener('click', () => {
-            const links = Array.from(document.querySelectorAll('a[href]'));
-            const builderLink = links.find(link =>
-                link.closest('aside, nav, .sidebar, .left-sidebar, .app-sidebar, .ap-sidebar') &&
-                link.textContent.trim().replace(/\s+/g, ' ').toLowerCase() === 'widget builder'
-            ) || links.find(link => link.textContent.trim().replace(/\s+/g, ' ').toLowerCase() === 'widget builder');
-            if (builderLink) {
-                builderLink.click();
-            } else {
-                // Safe fallback to Dashboard; do not assume an unknown builder URL.
-                window.location.assign('/Dashboard');
-            }
-        });
-    }
-
-    $('spWidgetSelect').addEventListener('change', selectWidget);
-    $('spEditQuestion').addEventListener('change', renderAnswerOptions);
-    $('spEditAnswer').addEventListener('change', renderAllocationEditor);
-    $('spResetAnswers').addEventListener('click', resetVisitorAnswers);
-    $('spResetAllocations').addEventListener('click', resetAllocations);
-    loadWidgets();
+(function(){
+'use strict';
+const root=Array.from(document.querySelectorAll('.sp-page')).pop();
+if(!root||root.dataset.initialized==='true')return;
+root.dataset.initialized='true';
+const $=id=>root.querySelector('#'+id), MAX=50;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+let widgets=[],qs=[],rs=[],matrix=new Map(),allowed=new Set(),answers=new Map(),snapshot=null,key='',dirty=false,busy=false,seq=0;
+const cell=(q,a,r)=>JSON.stringify([q,a,r]);
+const points=(q,a,r)=>matrix.get(cell(q,a,r))??0;
+const eligible=(q,a,r)=>allowed.has(cell(q,a,r));
+function alert(msg,type='info'){ $('spPageAlert').className='alert alert-'+type;$('spPageAlert').textContent=msg; }
+async function request(path,body){const headers={Accept:'application/json'};if(body){const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;if(!token)throw Error('Missing security token. Reload the dashboard.');headers.RequestVerificationToken=token;headers['Content-Type']='application/json';}const res=await fetch('/Widget/Api'+path,{method:body?'PUT':'GET',headers,credentials:'same-origin',cache:'no-store',body:body?JSON.stringify(body):undefined});const data=await res.json().catch(()=>({}));if(!res.ok||data.success===false)throw Error(data.message||`Request failed (${res.status})`);return data.data??data;}
+const path=(k,s)=>'/widgets/'+encodeURIComponent(k)+'/draft/'+s;
+function valid(){return qs.length>0&&rs.length>0&&qs.every(q=>q.answers.every(a=>rs.every(r=>{const p=points(q.id,a.id,r.id);return Number.isInteger(p)&&p>=0&&p<=MAX&&(p===0||eligible(q.id,a.id,r.id));})&&rs.reduce((s,r)=>s+points(q.id,a.id,r.id),0)===MAX));}
+function status(){const q=qs.find(x=>x.id===$('spEditQuestion').value),a=$('spEditAnswer').value;const vals=q?rs.map(r=>points(q.id,a,r.id)):[];const total=vals.every(Number.isInteger)?vals.reduce((s,n)=>s+n,0):NaN;$('spAllocationTotal').textContent=`${Number.isFinite(total)?total:'—'} / 50`;$('spAllocationStatus').textContent=total===50?'Valid total':'Allocate exactly 50 points';$('spAllocationBar').style.width=Math.max(0,Math.min(100,(total||0)*2))+'%';$('spSaveDraft').disabled=busy||!dirty||!valid()||!snapshot;$('spSaveStatus').textContent=busy?'Saving…':dirty?'Unsaved changes':'Saved';}
+function defaults(){matrix.clear();for(const q of qs)for(const a of q.answers){const matches=rs.filter(r=>eligible(q.id,a.id,r.id));matches.forEach((r,i)=>matrix.set(cell(q.id,a.id,r.id),Math.floor(MAX/matches.length)+(i<MAX%matches.length?1:0)));}dirty=true;}
+function editor(){const q=qs.find(x=>x.id===$('spEditQuestion').value),a=$('spEditAnswer').value;if(!q)return;$('spAllocationEditor').innerHTML=rs.map((r,i)=>`<div class="col-12 col-md-4"><div class="sp-allocation-card"><label for="spPoint${i}">${esc(r.name)}</label><input id="spPoint${i}" class="form-control" type="number" min="0" max="50" step="1" value="${esc(points(q.id,a,r.id))}" ${eligible(q.id,a,r.id)?'':'disabled'}><small>${eligible(q.id,a,r.id)?'Matching condition':'No matching condition'}</small></div></div>`).join('');rs.forEach((r,i)=>$('spPoint'+i).addEventListener('input',e=>{const v=e.target.value;matrix.set(cell(q.id,a,r.id),v===''?NaN:Number(v));dirty=true;status();results();}));status();}
+function editAnswers(){const q=qs.find(x=>x.id===$('spEditQuestion').value);$('spEditAnswer').innerHTML=q?q.answers.map(a=>opt(a.id,a.text)).join(''):'';editor();}
+function visitor(){ $('spVisitorAnswers').innerHTML=qs.map((q,i)=>`<div class="col-md-4"><label for="spVisitor${i}">${esc(q.text)}</label><select class="form-select" id="spVisitor${i}">${q.answers.map(a=>opt(a.id,a.text)).join('')}</select></div>`).join('');qs.forEach((q,i)=>{const el=$('spVisitor'+i);el.value=answers.get(q.id);el.onchange=()=>{answers.set(q.id,el.value);results();};});}
+function results(){const ok=valid();$('spRankingEmpty').hidden=ok;for(const id of ['spRanking','spBreakdownHead','spBreakdown','spBreakdownFooter'])$(id).innerHTML='';if(!ok)return;const max=qs.length*MAX;const score=r=>qs.reduce((s,q)=>s+points(q.id,answers.get(q.id),r.id),0);const ranked=rs.map(r=>({...r,score:score(r)})).sort((a,b)=>b.score-a.score||(a.id<b.id?-1:a.id>b.id?1:0));$('spRanking').innerHTML=ranked.map((r,i)=>`<div class="sp-result"><div class="sp-result-top"><strong>${i+1}. ${esc(r.name)}</strong><span>${r.score} / ${max} (${Math.round(r.score/max*100)}%)</span></div><div class="sp-match-track"><div style="width:${r.score/max*100}%"></div></div></div>`).join('');$('spBreakdownHead').innerHTML='<tr><th>Selected answer</th>'+rs.map(r=>`<th>${esc(r.name)}</th>`).join('')+'</tr>';$('spBreakdown').innerHTML=qs.map(q=>`<tr><td>${esc(q.text)} — ${esc(q.answers.find(a=>a.id===answers.get(q.id))?.text)}</td>${rs.map(r=>`<td>${points(q.id,answers.get(q.id),r.id)}</td>`).join('')}</tr>`).join('');$('spBreakdownFooter').innerHTML='<tr><th>Total</th>'+rs.map(r=>`<th>${score(r)} / ${max}</th>`).join('')+'</tr>';}
+async function load(){const next=$('spWidgetSelect').value;if(dirty&&!window.confirm('Discard unsaved scoring changes?')){$('spWidgetSelect').value=key;return;}const n=++seq;key=next;dirty=false;snapshot=null;$('spWorkspace').hidden=true;if(!key)return;alert('Loading draft…');try{const [q,r,d,s]=await Promise.all(['questions','recommendations','rules','scoring'].map(x=>request(path(next,x))));if(n!==seq||!root.isConnected)return;if([q,r,d].some(x=>String(x.versionNumber)!==String(s.versionNumber)||x.usedLiveFallback===true))throw Error('Draft versions do not match. Save questions, recommendations and rules in the same draft first.');const rules=(d.rules??[]).filter(x=>x.status==='active');rs=(r.items??[]).filter(x=>x.active===true).map(x=>({id:String(x.key??''),name:x.name}));if(!rs.length||rs.some(x=>!x.id)||new Set(rs.map(x=>x.id)).size!==rs.length)throw Error('Invalid active recommendations.');allowed=new Set();qs=(q.questions??[]).map(x=>{const id=String(x.key??'');if(!id)throw Error('Missing question key.');return {id,text:x.text,answers:(x.options??[]).map(o=>{const text=typeof o==='string'?o:o.text;const conditions=rules.flatMap(rule=>(rule.conditions??[]).filter(c=>c.questionKey===id&&c.answerText===text).map(c=>({c,rule})));const keys=[...new Set(conditions.map(z=>z.c.answerKey).filter(Boolean))];if(keys.length!==1)throw Error('Missing or ambiguous rule answer key: '+text);for(const z of conditions)if(rs.some(r=>r.id===z.rule.recommendationKey))allowed.add(cell(id,keys[0],z.rule.recommendationKey));return {id:keys[0],text};})};});if(!qs.length||new Set(qs.map(q=>q.id)).size!==qs.length||qs.some(q=>q.answers.length<2||new Set(q.answers.map(a=>a.id)).size!==q.answers.length))throw Error('Invalid question or answer keys.');snapshot=s;matrix=new Map();if(!Array.isArray(s.allocations))throw Error('Invalid scoring response.');if(s.allocations.length){for(const a of s.allocations){const k=cell(a.questionKey,a.answerKey,a.recommendationKey);if(matrix.has(k)||!qs.some(q=>q.id===a.questionKey&&q.answers.some(x=>x.id===a.answerKey))||!rs.some(r=>r.id===a.recommendationKey))throw Error('Saved scoring contains obsolete or duplicate keys. Review rules.');matrix.set(k,a.points);}dirty=false;}else defaults();answers=new Map(qs.map(q=>[q.id,q.answers[0].id]));$('spQuestionCount').textContent=qs.length;$('spMaximum').textContent=qs.length*MAX;$('spEditQuestion').innerHTML=qs.map(q=>opt(q.id,q.text)).join('');window.AskPearlsWidgetVersion?.update('spWidgetVersion',widgets.find(w=>w.publicKey===next));$('spWidgetMessage').textContent=qs.length+' questions · '+rs.length+' recommendations';$('spWorkspace').hidden=false;editAnswers();visitor();results();alert(s.allocations.length?'Saved draft allocations loaded.':'Suggested allocations — save to persist.');}catch(e){if(n===seq){snapshot=null;alert(e.message,'danger');}}}
+$('spSaveDraft').onclick=async()=>{if(busy||!dirty||!valid()||!snapshot)return;busy=true;const controls=[...root.querySelectorAll('button,input,select')].filter(e=>!e.disabled);controls.forEach(e=>e.disabled=true);status();try{const allocations=qs.flatMap(q=>q.answers.flatMap(a=>rs.map(r=>({questionKey:q.id,answerKey:a.id,recommendationKey:r.id,points:points(q.id,a.id,r.id)}))));snapshot=await request(path(key,'scoring'),{versionToken:snapshot.versionToken,versionNumber:snapshot.versionNumber,allocations});dirty=false;alert('Scoring draft saved successfully.','success');}catch(e){alert(e.message,'danger');}finally{busy=false;controls.forEach(e=>e.disabled=false);status();}};
+$('spWidgetSelect').onchange=load;$('spEditQuestion').onchange=editAnswers;$('spEditAnswer').onchange=editor;$('spResetAllocations').onclick=()=>{if(window.confirm('Reset all draft allocations to suggested values?')){defaults();editor();results();}};$('spResetAnswers').onclick=()=>{answers=new Map(qs.map(q=>[q.id,q.answers[0].id]));visitor();results();};root.askPearlsCanLeave=()=>!busy&&(!dirty||window.confirm('Discard unsaved scoring changes?'));
+request('/widgets').then(d=>{widgets=d.widgets??[];$('spWidgetSelect').innerHTML=opt('','-- Select a widget --')+widgets.map(w=>opt(w.publicKey,w.name)).join('');$('spWidgetSelect').disabled=false;}).catch(e=>alert(e.message,'danger'));
 })();

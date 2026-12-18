@@ -17,7 +17,23 @@
     retry.type = 'button';
     retry.className = 'btn btn-sm btn-outline-secondary';
     retry.textContent = 'Check publishing readiness';
-    list.insertAdjacentElement('afterend', retry);
+
+    const readinessRow = document.createElement('div');
+
+    readinessRow.className =
+        'd-flex align-items-center justify-content-between flex-wrap gap-3 mb-3';
+
+    reason.insertAdjacentElement('beforebegin', readinessRow);
+
+    reason.classList.add('mb-0', 'flex-grow-1');
+
+    retry.classList.add('ms-auto', 'flex-shrink-0');
+
+    readinessRow.appendChild(reason);
+    readinessRow.appendChild(retry);
+
+    readinessRow.insertAdjacentElement('afterend', list);
+
     let sequence = 0, eligible = false, checkedKey = '', timer, controller;
     function show(message, allowed, errors = []) {
         eligible = allowed;
