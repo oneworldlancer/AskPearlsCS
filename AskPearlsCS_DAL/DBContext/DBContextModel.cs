@@ -1,9 +1,7 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
-
-using AskPearlsCS_DAL.DBModels;
-
 using Microsoft.EntityFrameworkCore;
+using AskPearlsCS_DAL.DBModels;
 
 namespace AskPearlsCS_DAL.DBContext;
 
@@ -696,6 +694,8 @@ public partial class DBContextModel : DbContext
 
     public virtual DbSet<AskpearlsPortalUserWebsiteWidgetRecommendationList> AskpearlsPortalUserWebsiteWidgetRecommendationLists { get; set; }
 
+    public virtual DbSet<AskpearlsPortalUserWebsiteWidgetScoringList> AskpearlsPortalUserWebsiteWidgetScoringLists { get; set; }
+
     public virtual DbSet<AskpearlsPortalUserWebsiteWidgetSessionActivityList> AskpearlsPortalUserWebsiteWidgetSessionActivityLists { get; set; }
 
     public virtual DbSet<AskpearlsPortalUserWebsiteWidgetSessionList> AskpearlsPortalUserWebsiteWidgetSessionLists { get; set; }
@@ -745,12 +745,8 @@ public partial class DBContextModel : DbContext
     public virtual DbSet<UserLogin> UserLogins { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        if (!optionsBuilder.IsConfigured)
-        {
-            optionsBuilder.UseSqlServer("Data Source=SHAYMAA-LAP\\SQLEXPRESS;Initial Catalog= ASKPEARLSDB;Integrated Security=True; Command Timeout=30;Trusted_Connection=True;TrustServerCertificate=True;");
-        }
-    }
+#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
+        => optionsBuilder.UseSqlServer("Data Source=SHAYMAA-LAP\\SQLEXPRESS;Initial Catalog= ASKPEARLSDB;Integrated Security=True; Command Timeout=60000;Trusted_Connection=True;TrustServerCertificate=True;");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -2310,7 +2306,7 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.UploadDay).HasDefaultValueSql("(datepart(day,getdate()))", "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadDay");
             entity.Property(e => e.UploadMonth).HasDefaultValueSql("(datepart(month,getdate()))", "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadMonth");
             entity.Property(e => e.UploadTime)
-                .HasDefaultValue(new DateTime(2026, 11, 27, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadTime")
+                .HasDefaultValue(new DateTime(2026, 12, 18, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadTime")
                 .HasColumnType("smalldatetime");
             entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadYear");
             entity.Property(e => e.UpostId)
@@ -11421,7 +11417,7 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.UploadDay).HasDefaultValueSql("(datepart(day,getdate()))", "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadDay");
             entity.Property(e => e.UploadMonth).HasDefaultValueSql("(datepart(month,getdate()))", "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadMonth");
             entity.Property(e => e.UploadTime)
-                .HasDefaultValue(new DateTime(2026, 11, 27, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadTime")
+                .HasDefaultValue(new DateTime(2026, 12, 18, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadTime")
                 .HasColumnType("smalldatetime");
             entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadYear");
             entity.Property(e => e.UpostId).HasColumnName("UPostID");
@@ -22584,6 +22580,88 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.WidgetVersionTokenId)
                 .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_RECOMMENDATION_LIST_WidgetVersionTokenID")
                 .HasColumnName("WidgetVersionTokenID");
+        });
+
+        modelBuilder.Entity<AskpearlsPortalUserWebsiteWidgetScoringList>(entity =>
+        {
+            entity.HasKey(e => e.UwebsiteWidgetScoreId);
+
+            entity.ToTable("ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST");
+
+            entity.Property(e => e.UwebsiteWidgetScoreId).HasColumnName("UWebsiteWidgetScoreID");
+            entity.Property(e => e.AccountType).HasDefaultValue("personal", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_AccountType");
+            entity.Property(e => e.CompanyName).HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_CompanyName");
+            entity.Property(e => e.CompanyTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_CompanyTokenID")
+                .HasColumnName("CompanyTokenID");
+            entity.Property(e => e.CreatedAtUtc)
+                .HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_CreatedAtUTC")
+                .HasColumnType("smalldatetime")
+                .HasColumnName("CreatedAtUTC");
+            entity.Property(e => e.DatabaseServerTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_DatabaseServerTokenID")
+                .HasColumnName("DatabaseServerTokenID");
+            entity.Property(e => e.DeviceGlobalId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_DeviceGlobalID")
+                .HasColumnName("DeviceGlobalID");
+            entity.Property(e => e.IsActive).HasDefaultValue(true, "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_IsActive");
+            entity.Property(e => e.IsVisible).HasDefaultValue(true, "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_IsVisible");
+            entity.Property(e => e.OrganizationTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_OrganizationTokenID")
+                .HasColumnName("OrganizationTokenID");
+            entity.Property(e => e.OwnerMobileNumberTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_OwnerMobileNumberTokenID")
+                .HasColumnName("OwnerMobileNumberTokenID");
+            entity.Property(e => e.OwnerUserTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_OwnerUserTokenID")
+                .HasColumnName("OwnerUserTokenID");
+            entity.Property(e => e.PlatformOsid)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_PlatformOSID")
+                .HasColumnName("PlatformOSID");
+            entity.Property(e => e.RecommendationTokenId).HasColumnName("RecommendationTokenID");
+            entity.Property(e => e.RowDataTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_RowDataTokenID")
+                .HasColumnName("RowDataTokenID");
+            entity.Property(e => e.RowViewTokenId)
+                .HasDefaultValueSql("(newid())", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_RowViewTokenID")
+                .HasColumnName("RowViewTokenID");
+            entity.Property(e => e.SessionTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_SessionTokenID")
+                .HasColumnName("SessionTokenID");
+            entity.Property(e => e.UpdatedAtUtc)
+                .HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_UpdatedAtUTC")
+                .HasColumnType("smalldatetime")
+                .HasColumnName("UpdatedAtUTC");
+            entity.Property(e => e.UploadDate)
+                .HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_UploadDate")
+                .HasColumnType("smalldatetime");
+            entity.Property(e => e.UploadDay).HasDefaultValueSql("(datepart(day,getdate()))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_UploadDay");
+            entity.Property(e => e.UploadMonth).HasDefaultValueSql("(datepart(month,getdate()))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_UploadMonth");
+            entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_UploadYear");
+            entity.Property(e => e.UserSessionTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_UserSessionTokenID")
+                .HasColumnName("UserSessionTokenID");
+            entity.Property(e => e.WebsiteTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_WebsiteTokenID")
+                .HasColumnName("WebsiteTokenID");
+            entity.Property(e => e.WidgetActivityTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_WidgetActivityTokenID")
+                .HasColumnName("WidgetActivityTokenID");
+            entity.Property(e => e.WidgetAnswerTokenId).HasColumnName("WidgetAnswerTokenID");
+            entity.Property(e => e.WidgetPublicKey).HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_WebsiteTokenID1");
+            entity.Property(e => e.WidgetQuestionTokenId).HasColumnName("WidgetQuestionTokenID");
+            entity.Property(e => e.WidgetScoreTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_UserSessionTokenID1")
+                .HasColumnName("WidgetScoreTokenID");
+            entity.Property(e => e.WidgetSessionActivityTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_WidgetSessionActivityTokenID")
+                .HasColumnName("WidgetSessionActivityTokenID");
+            entity.Property(e => e.WidgetSessionStatus).HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_WidgetSessionStatus");
+            entity.Property(e => e.WidgetSessionTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_WEBSITE_WIDGET_SCORING_LIST_WidgetSessionTokenID")
+                .HasColumnName("WidgetSessionTokenID");
+            entity.Property(e => e.WidgetTokenId).HasColumnName("WidgetTokenID");
+            entity.Property(e => e.WidgetVersionTokenId).HasColumnName("WidgetVersionTokenID");
         });
 
         modelBuilder.Entity<AskpearlsPortalUserWebsiteWidgetSessionActivityList>(entity =>

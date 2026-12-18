@@ -128,7 +128,10 @@ builder.Services.AddHttpClient<BillingManagement_Service>(client =>
 
 builder.Services.AddScoped<DatabaseStartupProbe>();
 
+// Widget Scoring
+builder.Services.AddScoped<    IWidgetScoring_Repository,    WidgetScoring_Repository>();
 
+builder.Services.AddScoped<    IWidgetScoring_Service,    WidgetScoring_Service>();
 
 builder.Services.AddScoped<SubscriptionUpgrade_Repository>();
 

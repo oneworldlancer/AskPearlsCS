@@ -480,3 +480,86 @@ html[data-theme="dark"] .ri-page .ri-stat-icon, body[data-theme="dark"] .ri-page
     opacity: .45;
     cursor: not-allowed;
 }
+
+
+
+/* =====================================================
+   RECOMMENDATION POPUP — FIXED HEADER & FOOTER
+   Scrollable content with hidden scrollbar
+   ===================================================== */
+
+.ri-page .ri-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(620px, 100%);
+    max-height: 90vh;
+    max-height: 90dvh;
+    min-height: 0;
+    overflow: hidden !important;
+}
+
+    /* Fixed header */
+    .ri-page .ri-modal > header {
+        flex: 0 0 auto;
+    }
+
+    /* IMPORTANT: Intermediate form container */
+    .ri-page .ri-modal > #riForm {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        margin: 0;
+        overflow: hidden;
+    }
+
+/* Scrollable middle content */
+.ri-page #riForm > .ri-modal-body {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none;
+}
+
+    /* Hide scrollbar without disabling scrolling */
+    .ri-page #riForm > .ri-modal-body::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+
+/* Fixed footer */
+.ri-page #riForm > footer {
+    flex: 0 0 auto;
+}
+
+/* Correct label and required asterisk alignment */
+.ri-page .ri-modal-body > label:not(.ri-active) {
+    display: block;
+    margin-bottom: 16px;
+}
+
+.ri-page .ri-modal-body > label > span {
+    display: inline;
+    margin-left: 2px;
+}
+
+.ri-page .ri-modal-body > label > input:not([type="checkbox"]),
+.ri-page .ri-modal-body > label > textarea {
+    display: block;
+    width: 100%;
+    margin-top: 7px;
+}
+
+.ri-page .ri-modal-body > label > small {
+    display: block;
+    margin-top: 7px;
+}
+
+.ri-page .ri-modal-body > .ri-active {
+    margin-bottom: 12px;
+}

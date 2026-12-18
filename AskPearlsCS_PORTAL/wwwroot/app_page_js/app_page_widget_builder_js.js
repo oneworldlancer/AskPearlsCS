@@ -1010,9 +1010,12 @@
 
         const widget = selectedWidget();
 
-        // Synchronize only the version returned by the
-        // configuration endpoint.
-        syncDraftVersion(widget, version);
+        // Configuration GET can fall back to the published version.
+        // Only an explicitly identified draft may update draft metadata.
+        const status = String(field(result, "status", "Status") ?? "").trim().toLowerCase();
+        if (status === "draft") {
+            syncDraftVersion(widget, version);
+        }
         updateWidgetVersion(widget);
 
         markSaved();
