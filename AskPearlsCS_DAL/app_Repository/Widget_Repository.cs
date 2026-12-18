@@ -867,6 +867,12 @@ public class Widget_Repository : IWidget_Repository
         var json = JsonSerializer.Serialize(request);
         var draft = drafts.SingleOrDefault();
 
+        if (draft is not null)
+        {
+            try { draft = await new WidgetDraftVersionManager(_dbContext).ResolveAsync(ownerUserTokenId, publicKey, false); }
+            catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }
+        }
+
         // A repeated configuration PUT must not advance the active draft.
         if (draft is not null && SameDesign(draft.WidgetConfigurationJson, request!))
         {
@@ -883,35 +889,10 @@ public class Widget_Repository : IWidget_Repository
 
         if (draft is null)
         {
-            draft = new AskpearlsPortalUserWebsiteWidgetVersionList
-            {
-                RowViewTokenId = Guid.NewGuid(),
-                RowDataTokenId = Guid.NewGuid().ToString("N"),
-                AccountType = widget.AccountType,
-                OwnerUserTokenId = widget.OwnerUserTokenId,
-                OwnerMobileNumberTokenId = widget.OwnerMobileNumberTokenId,
-                OrganizationTokenId = widget.OrganizationTokenId,
-                CompanyTokenId = widget.CompanyTokenId,
-                CompanyName = widget.CompanyName,
-                WidgetTokenId = widget.WidgetTokenId,
-                WebsiteTokenId = widget.WebsiteTokenId,
-                WebsiteName = widget.WebsiteName,
-                WidgetPublicKey = widget.WidgetPublicKey,
-                WidgetVersionTokenId = Guid.NewGuid().ToString("N"),
-                WidgetVersionNumber = nextVersionNumber,
-                WidgetConfigurationJson = json,
-                WidgetStatusCode = "draft",
-                WidgetStatusText = "draft",
-                WidgetStatus = "draft",
-                WidgetPublishedVersion = widget.WidgetPublishedVersion,
-                ActiveStatus = "pending",
-                IsNew = true,
-                IsActive = true,
-                IsVisible = true,
-                CreatedAtUtc = now,
-                UpdatedAtUtc = now
-            };
-            _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists.Add(draft);
+            try { draft = await new WidgetDraftVersionManager(_dbContext).ResolveAsync(ownerUserTokenId, publicKey, true); }
+            catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }
+            draft.WidgetConfigurationJson = json;
+            draft.UpdatedAtUtc = now;
         }
         else
         {
@@ -1005,6 +986,8 @@ public class Widget_Repository : IWidget_Repository
             });
 
         var draft = drafts[0];
+        try { await new WidgetDraftVersionManager(_dbContext).ResolveAsync(ownerUserTokenId, publicKey, false); }
+        catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }
         if (!IsValidStoredDesign(draft.WidgetConfigurationJson))
             return Conflict(new { success = false, message = "Draft configuration is missing or invalid." });
 
@@ -1068,6 +1051,15 @@ public class Widget_Repository : IWidget_Repository
                     string.Equals(a.WidgetAnswerKey, rule.WidgetAnswerKey, StringComparison.OrdinalIgnoreCase))))
                 errors.Add($"Rule '{rule.DecisionRuleCode}' references a missing question or answer.");
         }
+        var scoring = await new WidgetDraftVersionManager(_dbContext).ConfigurationScores(ownerUserTokenId, publicKey, widget.WidgetTokenId, token).AsNoTracking().Where(x => x.IsActive == true && x.IsVisible == true).ToListAsync();
+        var pairs = (from q in questions from a in answers where a.WidgetQuestionTokenId == q.WidgetQuestionTokenId select (Q:q.WidgetQuestionKey, A:a.WidgetAnswerKey)).ToList();
+        if (scoring.Count == 0) errors.Add("Save scoring allocations before publishing.");
+        if (scoring.GroupBy(x => (x.WidgetQuestionKey,x.WidgetAnswerKey,x.RecommendationKey)).Any(g => g.Count() > 1)) errors.Add("Duplicate scoring allocations exist.");
+        foreach (var score in scoring)
+            if (score.AllocatedPoints is null or < 0 or > 50 || !pairs.Contains((score.WidgetQuestionKey,score.WidgetAnswerKey)) || !recommendationKeys.Contains(score.RecommendationKey ?? "") || (score.AllocatedPoints > 0 && !rules.Any(r => r.WidgetQuestionKey == score.WidgetQuestionKey && r.WidgetAnswerKey == score.WidgetAnswerKey && r.RecommendationKey == score.RecommendationKey)))
+                errors.Add("Scoring contains invalid or unmatched allocations.");
+        foreach (var pair in pairs)
+            if (scoring.Where(x => x.WidgetQuestionKey == pair.Q && x.WidgetAnswerKey == pair.A).Sum(x => x.AllocatedPoints ?? 0) != 50) errors.Add($"Answer '{pair.Q}/{pair.A}' must allocate exactly 50 points.");
         if (errors.Count > 0)
             return Conflict(new { success = false, code = "WIDGET_NOT_READY", message = string.Join(" ", errors.Distinct()), errors = errors.Distinct().ToArray() });
 
@@ -1225,74 +1217,21 @@ public class Widget_Repository : IWidget_Repository
 
     public async Task<WidgetOperationResult> SaveQuestionDraftAsync(string ownerUserTokenId, string publicKey, WidgetQuestionsDraftRequest? request)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var widget = await FindOwnedWidget(publicKey, ownerUserTokenId);
         if (widget is null) return NotFound(new { success = false, message = "Widget was not found for this user." });
         if (!IsValidQuestionDraft(request))
             return BadRequest(new { success = false, message = "Questions are invalid. Each question needs a unique key, text, and at least two distinct options." });
 
-        var versions = await _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists
-            .Where(x => x.WidgetTokenId == widget.WidgetTokenId && x.WidgetPublicKey == publicKey && x.IsActive == true && x.IsVisible == true)
-            .ToListAsync();
-        var drafts = versions.Where(x => x.WidgetStatusCode == "draft").ToList();
-        if (drafts.Count > 1) return Conflict(new { success = false, message = "More than one active draft exists for this widget." });
-        var published = versions.Where(x => x.WidgetStatusCode == "published" && x.WidgetVersionNumber == widget.WidgetPublishedVersion).ToList();
-        if (published.Count > 1 || (published.Count == 0 && drafts.Count == 0))
-            return Conflict(new { success = false, message = "A valid widget draft or published version is required before saving questions." });
-
-        var draft = drafts.SingleOrDefault();
+        AskpearlsPortalUserWebsiteWidgetVersionList draft;
+        try { draft = await new WidgetDraftVersionManager(_dbContext).ResolveAsync(ownerUserTokenId, publicKey, true); }
+        catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }
         var now = DateTime.UtcNow;
-        if (draft is null)
-        {
-            var maxNumber = versions.Select(x => int.TryParse(x.WidgetVersionNumber, out var n) ? n : 0).DefaultIfEmpty(0).Max();
-            draft = new AskpearlsPortalUserWebsiteWidgetVersionList
-            {
-                AccountType = widget.AccountType,
-                OwnerUserTokenId = widget.OwnerUserTokenId,
-                OwnerMobileNumberTokenId = widget.OwnerMobileNumberTokenId,
-                OrganizationTokenId = widget.OrganizationTokenId,
-                CompanyTokenId = widget.CompanyTokenId,
-                CompanyName = widget.CompanyName,
-                WidgetTokenId = widget.WidgetTokenId,
-                WebsiteTokenId = widget.WebsiteTokenId,
-                WebsiteName = widget.WebsiteName,
-                WidgetPublicKey = widget.WidgetPublicKey,
-                WidgetVersionNumber = (maxNumber + 1).ToString(),
-                WidgetStatusCode = "draft",
-                WidgetStatusText = "draft",
-                WidgetStatus = "draft",
-                WidgetPublishedVersion = widget.WidgetPublishedVersion,
-                ActiveStatus = "pending",
-                IsNew = true,
-                IsActive = true,
-                IsVisible = true,
-                CreatedAtUtc = now,
-                UpdatedAtUtc = now
-            };
-            draft.WidgetVersionTokenId = published.Count == 1 && !string.IsNullOrWhiteSpace(published[0].WidgetVersionTokenId)
-                ? published[0].WidgetVersionTokenId
-                : Guid.NewGuid().ToString("N");
-            _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists.Add(draft);
-        }
-        // Never share the published content token with editable question rows.
-        // Also detach a design-only draft token, if one was created earlier.
-        var publishedTokenId = published.SingleOrDefault()?.WidgetVersionTokenId;
-        if (!string.IsNullOrWhiteSpace(draft.WidgetVersionTokenId) &&
-            draft.WidgetVersionTokenId != publishedTokenId)
-        {
-            var oldQuestions = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionLists
-                .Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey &&
-                            x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsActive == true)
-                .ToListAsync();
-            var oldAnswers = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionAnswerLists
-                .Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey &&
-                            x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsActive == true)
-                .ToListAsync();
-            foreach (var row in oldQuestions) { row.IsActive = false; row.IsVisible = false; row.UpdatedAtUtc = now; }
-            foreach (var row in oldAnswers) { row.IsActive = false; row.IsVisible = false; row.UpdatedAtUtc = now; }
-        }
-        draft.WidgetVersionTokenId = Guid.NewGuid().ToString("N");
+        var oldQuestions = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionLists.Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widget.WidgetTokenId && x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsVisible == true).ToListAsync();
+        var oldAnswers = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionAnswerLists.Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widget.WidgetTokenId && x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsVisible == true).ToListAsync();
+        foreach (var row in oldQuestions) { row.IsActive = false; row.IsVisible = false; row.UpdatedAtUtc = now; }
+        foreach (var row in oldAnswers) { row.IsActive = false; row.IsVisible = false; row.UpdatedAtUtc = now; }
         draft.UpdatedAtUtc = now;
-
         var questionRows = request!.Questions.Select((q, index) => new AskpearlsPortalUserWebsiteWidgetQuestionList
         {
             RowViewTokenId = Guid.NewGuid(),
@@ -1371,7 +1310,16 @@ public class Widget_Repository : IWidget_Repository
                 UpdatedAtUtc = now
             })).ToList();
         _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionAnswerLists.AddRange(answerRows);
+        var existingRules = await _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists.Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widget.WidgetTokenId && x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsVisible == true).ToListAsync();
+        foreach (var group in existingRules.GroupBy(x => x.DecisionRuleTokenId))
+        {
+            var matches = group.Select(r => (Rule:r, Answer:answerRows.SingleOrDefault(a => a.WidgetQuestionKey == r.WidgetQuestionKey && a.WidgetAnswerKey == r.WidgetAnswerKey && a.WidgetAnswerText == r.WidgetAnswerValue))).ToList();
+            if (matches.Any(x => x.Answer is null)) { foreach (var r in group) { r.IsActive = false; r.ActiveStatus = "inactive"; } }
+            else foreach (var m in matches) { m.Rule.WidgetQuestionTokenId = m.Answer!.WidgetQuestionTokenId; m.Rule.WidgetAnswerTokenId = m.Answer.WidgetAnswerTokenId; }
+        }
+        await new WidgetDraftVersionManager(_dbContext).ConfigurationScores(ownerUserTokenId, publicKey, widget.WidgetTokenId, draft.WidgetVersionTokenId).ExecuteDeleteAsync();
         await _dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Ok(new { success = true, status = "draft", versionNumber = draft.WidgetVersionNumber, questionCount = questionRows.Count });
     }
 
@@ -1457,6 +1405,7 @@ public class Widget_Repository : IWidget_Repository
 
     public async Task<WidgetOperationResult> SaveRecommendationDraftAsync(string ownerUserTokenId, string publicKey, RecommendationDraftRequest? request)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var widget = await FindOwnedWidget(publicKey, ownerUserTokenId);
         if (widget is null) return NotFound(new { success = false, message = "Widget was not found for this user." });
         if (request?.Items is null || request.Items.Count > 500 || request.Items.Any(x =>
@@ -1466,47 +1415,10 @@ public class Widget_Repository : IWidget_Repository
             request.Items.Select(x => x.Key.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != request.Items.Count)
             return BadRequest(new { success = false, message = "Recommendation fields are invalid. Names and unique identifiers are required." });
 
-        var versions = await _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists
-            .Where(x => x.WidgetTokenId == widget.WidgetTokenId && x.WidgetPublicKey == publicKey && x.IsActive == true && x.IsVisible == true)
-            .ToListAsync();
-        var drafts = versions.Where(x => x.WidgetStatusCode == "draft").ToList();
-        if (drafts.Count > 1) return Conflict(new { success = false, message = "More than one active draft exists for this widget." });
-        var draft = drafts.SingleOrDefault();
-        var published = versions.Where(x => x.WidgetStatusCode == "published" && x.WidgetVersionNumber == widget.WidgetPublishedVersion).ToList();
+        AskpearlsPortalUserWebsiteWidgetVersionList draft;
+        try { draft = await new WidgetDraftVersionManager(_dbContext).ResolveAsync(ownerUserTokenId, publicKey, true); }
+        catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }
         var now = DateTime.UtcNow;
-        if (draft is null)
-        {
-            if (published.Count != 1) return Conflict(new { success = false, message = "A published widget version is required before saving recommendations." });
-            var maxNumber = versions.Select(x => int.TryParse(x.WidgetVersionNumber, out var n) ? n : 0).DefaultIfEmpty(0).Max();
-            draft = new AskpearlsPortalUserWebsiteWidgetVersionList
-            {
-                AccountType = widget.AccountType,
-                OwnerUserTokenId = widget.OwnerUserTokenId,
-                OwnerMobileNumberTokenId = widget.OwnerMobileNumberTokenId,
-                OrganizationTokenId = widget.OrganizationTokenId,
-                CompanyTokenId = widget.CompanyTokenId,
-                CompanyName = widget.CompanyName,
-                WidgetTokenId = widget.WidgetTokenId,
-                WebsiteTokenId = widget.WebsiteTokenId,
-                WebsiteName = widget.WebsiteName,
-                WidgetPublicKey = publicKey,
-                WidgetVersionNumber = (maxNumber + 1).ToString(),
-                WidgetVersionTokenId = Guid.NewGuid().ToString("N"),
-                WidgetConfigurationJson = published[0].WidgetConfigurationJson,
-                WidgetStatusCode = "draft",
-                WidgetStatusText = "draft",
-                WidgetStatus = "draft",
-                WidgetPublishedVersion = widget.WidgetPublishedVersion,
-                ActiveStatus = "pending",
-                IsNew = true,
-                IsActive = true,
-                IsVisible = true,
-                CreatedAtUtc = now,
-                UpdatedAtUtc = now
-            };
-            _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists.Add(draft);
-        }
-
         // Match draft rows by the version NUMBER or its token. Older saves can
         // carry a stale token after the draft version was updated elsewhere.
         // Never match published rows solely through a reused token.
@@ -1515,9 +1427,7 @@ public class Widget_Repository : IWidget_Repository
                         x.WidgetTokenId == widget.WidgetTokenId &&
                         x.WidgetPublicKey == publicKey &&
                         x.IsVisible == true &&
-                        (x.WidgetVersionNumber == draft.WidgetVersionNumber ||
-                         (x.WidgetVersionTokenId == draft.WidgetVersionTokenId &&
-                          (x.WidgetVersionNumber == null || x.WidgetVersionNumber == ""))))
+                        x.WidgetVersionTokenId == draft.WidgetVersionTokenId)
             .ToListAsync();
 
         // Existing identifiers are immutable. Keep the newest physical row,
@@ -1615,7 +1525,9 @@ public class Widget_Repository : IWidget_Repository
             savedRows.Add(row);
         }
         draft.UpdatedAtUtc = now;
+        await new WidgetDraftVersionManager(_dbContext).ConfigurationScores(ownerUserTokenId, publicKey, widget.WidgetTokenId, draft.WidgetVersionTokenId).ExecuteDeleteAsync();
         await _dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
         var ruleKeys = await _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists.AsNoTracking()
             .Where(x => x.WidgetTokenId == widget.WidgetTokenId && x.WidgetPublicKey == publicKey &&
                         x.IsVisible == true && x.RecommendationKey != null)
@@ -1734,6 +1646,7 @@ public class Widget_Repository : IWidget_Repository
 
     public async Task<WidgetOperationResult> SaveDecisionRuleDraftAsync(string ownerUserTokenId, string publicKey, DecisionRulesDraftRequest? request)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var widget = await FindOwnedWidget(publicKey, ownerUserTokenId);
         if (widget is null) return NotFound(new { success = false, message = "Widget was not found for this user." });
         var valid = request?.Rules is not null && request.Rules.Count <= 300 &&
@@ -1748,49 +1661,13 @@ public class Widget_Repository : IWidget_Repository
             request.Rules.Select(x => x.Key.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == request.Rules.Count;
         if (!valid) return BadRequest(new { success = false, message = "Decision rule data is invalid. Provide unique rule identifiers and at least one complete question/answer condition for each rule." });
 
-        var versions = await _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists
-            .Where(x => x.WidgetTokenId == widget.WidgetTokenId && x.WidgetPublicKey == publicKey && x.IsActive == true && x.IsVisible == true)
-            .ToListAsync();
-        var drafts = versions.Where(x => x.WidgetStatusCode == "draft").ToList();
-        if (drafts.Count > 1) return Conflict(new { success = false, message = "More than one active draft exists for this widget." });
-        var draft = drafts.SingleOrDefault();
-        var published = versions.Where(x => x.WidgetStatusCode == "published" && x.WidgetVersionNumber == widget.WidgetPublishedVersion).ToList();
+        AskpearlsPortalUserWebsiteWidgetVersionList draft;
+        try { draft = await new WidgetDraftVersionManager(_dbContext).ResolveAsync(ownerUserTokenId, publicKey, true); }
+        catch (InvalidOperationException ex) { return Conflict(new { success = false, message = ex.Message }); }
         var now = DateTime.UtcNow;
-        if (draft is null)
-        {
-            if (published.Count != 1) return Conflict(new { success = false, message = "A published widget version is required before saving decision rules." });
-            var maxNumber = versions.Select(x => int.TryParse(x.WidgetVersionNumber, out var n) ? n : 0).DefaultIfEmpty(0).Max();
-            draft = new AskpearlsPortalUserWebsiteWidgetVersionList
-            {
-                AccountType = widget.AccountType,
-                OwnerUserTokenId = widget.OwnerUserTokenId,
-                OwnerMobileNumberTokenId = widget.OwnerMobileNumberTokenId,
-                OrganizationTokenId = widget.OrganizationTokenId,
-                CompanyTokenId = widget.CompanyTokenId,
-                CompanyName = widget.CompanyName,
-                WidgetTokenId = widget.WidgetTokenId,
-                WebsiteTokenId = widget.WebsiteTokenId,
-                WebsiteName = widget.WebsiteName,
-                WidgetPublicKey = publicKey,
-                WidgetVersionNumber = (maxNumber + 1).ToString(),
-                WidgetVersionTokenId = Guid.NewGuid().ToString("N"),
-                WidgetConfigurationJson = published[0].WidgetConfigurationJson,
-                WidgetStatusCode = "draft",
-                WidgetStatusText = "draft",
-                WidgetStatus = "draft",
-                WidgetPublishedVersion = widget.WidgetPublishedVersion,
-                ActiveStatus = "pending",
-                IsNew = true,
-                IsActive = true,
-                IsVisible = true,
-                CreatedAtUtc = now,
-                UpdatedAtUtc = now
-            };
-            _dbContext.AskpearlsPortalUserWebsiteWidgetVersionLists.Add(draft);
-        }
         var oldRows = await _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists
             .Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetTokenId == widget.WidgetTokenId &&
-                        x.WidgetPublicKey == publicKey && x.WidgetVersionNumber == draft.WidgetVersionNumber && x.IsVisible == true)
+                        x.WidgetPublicKey == publicKey && x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsVisible == true)
             .ToListAsync();
         foreach (var row in oldRows) { row.IsActive = false; row.IsVisible = false; row.UpdatedAtUtc = now; }
         var rowsToSave = request!.Rules.SelectMany(rule => rule.Conditions.Select(condition => new AskpearlsPortalUserWebsiteWidgetDecisionRuleList
@@ -1839,7 +1716,9 @@ public class Widget_Repository : IWidget_Repository
         }
         _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists.AddRange(rowsToSave);
         draft.UpdatedAtUtc = now;
+        await new WidgetDraftVersionManager(_dbContext).ConfigurationScores(ownerUserTokenId, publicKey, widget.WidgetTokenId, draft.WidgetVersionTokenId).ExecuteDeleteAsync();
         await _dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Ok(new { success = true, status = "draft", versionNumber = draft.WidgetVersionNumber, ruleCount = request.Rules.Count });
     }
 
