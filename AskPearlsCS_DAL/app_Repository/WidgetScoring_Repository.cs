@@ -48,7 +48,11 @@ public sealed class WidgetScoring_Repository(DBContextModel db) : IWidgetScoring
         var now = DateTime.UtcNow;
         db.Set<AskpearlsPortalUserWebsiteWidgetScoringList>().AddRange(allocations.Select(a => new AskpearlsPortalUserWebsiteWidgetScoringList { RowViewTokenId = Guid.NewGuid(), RowDataTokenId = Guid.NewGuid().ToString("N"), WidgetScoreTokenId = Guid.NewGuid().ToString("N"), IsActive = true, IsVisible = true, OwnerUserTokenId = owner, WidgetPublicKey = publicKey, WidgetTokenId = d.WidgetTokenId!, WidgetVersionTokenId = token!, WidgetQuestionKey = a.QuestionKey, WidgetAnswerKey = a.AnswerKey, RecommendationKey = a.RecommendationKey, WidgetQuestionTokenId = qs.Single(q => q.WidgetQuestionKey == a.QuestionKey).WidgetQuestionTokenId, WidgetAnswerTokenId = ans.Single(x => x.WidgetQuestionKey == a.QuestionKey && x.WidgetAnswerKey == a.AnswerKey).WidgetAnswerTokenId, RecommendationTokenId = recs.Single(x => x.RecommendationKey == a.RecommendationKey).RecommendationTokenId, AllocatedPoints = a.Points, CreatedAtUtc = now, UpdatedAtUtc = now }));
         await db.SaveChangesAsync(ct);
+        var stored = await Rows(owner, publicKey, d).AsNoTracking().Where(x => x.IsActive == true && x.IsVisible == true).Select(x => new ScoringAllocation(x.WidgetQuestionKey, x.WidgetAnswerKey, x.RecommendationKey, x.AllocatedPoints ?? 0)).ToListAsync(ct);
+        var expected = allocations.ToDictionary(a => (a.QuestionKey,a.AnswerKey,a.RecommendationKey), a => a.Points);
+        if (stored.Count != expected.Count || stored.Select(a => (a.QuestionKey,a.AnswerKey,a.RecommendationKey)).Distinct().Count() != expected.Count || stored.Any(a => !expected.TryGetValue((a.QuestionKey,a.AnswerKey,a.RecommendationKey), out var points) || points != a.Points))
+            throw new InvalidOperationException("Stored scoring allocations do not match the requested values.");
         await tx.CommitAsync(ct);
-        return new(token!, d.WidgetVersionNumber!, allocations.ToArray());
+        return new(token!, d.WidgetVersionNumber!, stored);
     }
 }
