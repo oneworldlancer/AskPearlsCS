@@ -331,14 +331,13 @@
             ? design.theme
             : "custom";
         designConfig.theme = theme;
-        const themeBackground = hex(design.background) ? design.background
-            : theme === "dark" ? "#15231E" : "#FFFFFF";
-        const configuredText = hex(design.text) ? design.text : "#17212B";
-        // Theme chooses a readable default only when the saved text color is
-        // still the original default. Explicit merchant text colors win.
-        const themeText = theme === "dark" && configuredText.toUpperCase() === "#17212B"
-            ? "#E7F0EC"
-            : configuredText;
+        function resolveWidgetPalette(s) {
+        return s.theme === "dark" ? {background:"#15231E", text:"#E7F0EC"}
+            : s.theme === "light" ? {background:"#FFFFFF", text:"#17212B"}
+            : {background:s.background, text:s.text};
+    }
+    const palette = resolveWidgetPalette({theme, background:hex(design.background)?design.background:"#FFFFFF", text:hex(design.text)?design.text:"#17212B"});
+        const themeBackground = palette.background, themeText = palette.text;
 
         if (hex(design.primary)) hostStyle.setProperty("--ap-primary", design.primary);
         if (hex(themeBackground)) hostStyle.setProperty("--ap-background", themeBackground);
@@ -358,12 +357,12 @@
             hostStyle.setProperty("--ap-muted-text", "#667085");
             hostStyle.setProperty("--ap-progress-bg", "#E9ECEF");
         } else {
-            hostStyle.setProperty("--ap-answer-bg", "#FFFFFF");
-            hostStyle.setProperty("--ap-answer-text", hex(design.text) ? design.text : "#17212B");
-            hostStyle.setProperty("--ap-answer-border", "#D0D5DD");
-            hostStyle.setProperty("--ap-answer-hover", "#EFF6FF");
-            hostStyle.setProperty("--ap-muted-text", hex(design.text) ? design.text : "#667085");
-            hostStyle.setProperty("--ap-progress-bg", "#E9ECEF");
+            hostStyle.setProperty("--ap-answer-bg", themeBackground);
+            hostStyle.setProperty("--ap-answer-text", themeText);
+            hostStyle.setProperty("--ap-answer-border", themeText + "55");
+            hostStyle.setProperty("--ap-answer-hover", themeBackground);
+            hostStyle.setProperty("--ap-muted-text", themeText);
+            hostStyle.setProperty("--ap-progress-bg", themeText + "22");
         }
         if (typeof design.font === "string" && design.font.length <= 80) {
             hostStyle.setProperty("--ap-font", design.font);

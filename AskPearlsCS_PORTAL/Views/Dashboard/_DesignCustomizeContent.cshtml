@@ -50,13 +50,18 @@
         <section class="dc-settings">
 
             <!-- White-label branding (subscription-gated on the API) -->
-            <div class="dc-section-heading"><div><h5>Widget Branding <span class="dc-premium-tag">PAID PLAN</span></h5><p>Customize the assistant identity for visitors.</p></div><i class="bi bi-gem"></i></div>
+            <div class="dc-section-heading"><div><h5>Widget Branding <span class="dc-premium-tag">PROFESSIONAL &amp; PREMIUM</span></h5><p>Customize the assistant identity for visitors.</p></div><i class="bi bi-gem"></i></div>
             <div class="dc-settings-body dc-branding-settings">
                 <div class="dc-field"><label for="dcBrandName">Company name</label><input type="text" id="dcBrandName" maxlength="100" placeholder="Your company name"></div>
                 <div class="dc-field"><label for="dcHeaderTitle">Widget header title</label><input type="text" id="dcHeaderTitle" maxlength="80" value="AskPearls Assistant"></div>
                 <div class="dc-field"><label for="dcBrandIcon">Assistant icon</label><select id="dcBrandIcon"><option value="stars">AskPearls stars</option><option value="building">Company</option><option value="chat">Chat</option><option value="robot">AI robot</option><option value="custom">Custom icon (legacy)</option></select></div>
                 <div class="dc-field"><label for="dcLogoUrl">Company logo URL</label><input type="url" id="dcLogoUrl" maxlength="2048" placeholder="https://example.com/logo.png" autocomplete="url"><small>Public HTTPS image URL (PNG, JPG, WebP). No image is uploaded or stored on AskPearls.</small><div class="dc-logo-actions"><img id="dcLogoThumbnail" alt="Company logo preview" hidden><button type="button" class="dc-btn-outline" id="dcRemoveLogo">Clear logo URL</button></div></div>
                 <div class="dc-field"><label class="dc-toggle-row"><span><strong>Hide AskPearls branding</strong><small>Available with an eligible white-label subscription.</small></span><span class="dc-switch"><input type="checkbox" id="dcHideBranding"><span class="dc-switch-track"></span></span></label></div>
+                <div class="dc-field">
+                    <label for="dcFooterText">Footer text</label>
+                    <input type="text" id="dcFooterText" maxlength="80"
+                           value="Powered by AskPearls">
+                </div>
                 <p class="dc-branding-note">Premium branding is validated on the server. An eligible subscription is required to save these settings.</p>
             </div>
             <div class="dc-section-heading">
@@ -210,11 +215,7 @@
                            value="Get started">
                 </div>
 
-                <div class="dc-field">
-                    <label for="dcFooterText">Footer text</label>
-                    <input type="text" id="dcFooterText" maxlength="80"
-                           value="Powered by AskPearls">
-                </div>
+
             </div>
         </section>
 

@@ -542,7 +542,7 @@
         if (!panel) return;
         const group = document.createElement("fieldset");
         group.style.cssText = "display:grid;gap:12px;margin:16px 0;min-width:0";
-        const legend = document.createElement("legend"); legend.textContent = "Widget branding and typography"; group.append(legend);
+        const legend = document.createElement("legend"); legend.textContent = "Widget Branding — Professional & Premium (font available on all plans)"; group.append(legend);
         const note = document.createElement("p"); group.append(note); el.brandingNote = note;
         for (const [key, labelText, type, choices, max] of [
             ["font","Font","select",[["system","System"],["Inter, Arial, sans-serif","Inter"],["Arial, sans-serif","Arial"],["Georgia, serif","Georgia"],["Verdana, sans-serif","Verdana"]]],
@@ -583,16 +583,15 @@
         } catch(error) { console.warn("Branding permissions unavailable",error); }
         applyBrandingLocks(); updatePreview();
     }
+    function resolveWidgetPalette(s) {
+        return s.theme === "dark" ? {background:"#15231E", text:"#E7F0EC"}
+            : s.theme === "light" ? {background:"#FFFFFF", text:"#17212B"}
+            : {background:s.background, text:s.text};
+    }
     function currentSettings () {
         const selectedTheme = theme();
-        const dark = selectedTheme === "dark";
-        const custom = selectedTheme === "custom";
-        const background = custom
-            ? value(el.customBackground, "#ffffff")
-            : (dark ? "#10242b" : "#ffffff");
-        const text = custom
-            ? value(el.customText, "#16352b")
-            : (dark ? "#edf5f7" : "#16352b");
+        const background = value(el.customBackground, "#ffffff");
+        const text = value(el.customText, "#17212B");
 
         return {
             ...(state.loadedDesign || {}),
@@ -600,10 +599,10 @@
             background,
             text,
             font: value(el.font, "Inter, Arial, sans-serif") || "Inter, Arial, sans-serif",
-            fontSize: 16,
-            radius: 16,
-            shadow: true,
-            width: 420,
+            fontSize: field(state.loadedDesign || {}, "fontSize", "FontSize") ?? 16,
+            radius: field(state.loadedDesign || {}, "radius", "Radius") ?? 16,
+            shadow: field(state.loadedDesign || {}, "shadow", "Shadow") ?? true,
+            width: field(state.loadedDesign || {}, "width", "Width") ?? 420,
             position: value(el.position, "bottom-right"),
             buttonShape: value(el.corners, "rounded") === "soft"
                 ? "rounded" : value(el.corners, "rounded"),
@@ -612,7 +611,7 @@
             buttonText: value(el.buttonText, "Get Started"),
             ...brandingDefaults,
             ...(brandingAllowed ? Object.fromEntries(brandingKeys.map(k=>[k, k === "hideAskPearlsBranding" ? value(el[k],false) : optional(value(el[k],brandingDefaults[k]))])) : {}),
-            logoDataUrl: "",
+            logoDataUrl: field(state.loadedDesign || {}, "logoDataUrl", "LogoDataUrl") || "",
             theme: selectedTheme,
             showTitle: value(el.showTitle, true),
             showDescription: value(el.showDescription, true),
@@ -621,7 +620,8 @@
     }
 
     function updatePreview () {
-        const settings = currentSettings();
+        const raw = currentSettings();
+        const settings = {...raw, ...resolveWidgetPalette(raw)};
         if (el.customColors) {
             el.customColors.hidden = settings.theme !== "custom";
             el.customColors.style.display = settings.theme === "custom" ? "grid" : "none";

@@ -1,4 +1,4 @@
-﻿/* AskPearls Design & Customize — Dashboard partial-safe, authenticated portal API */
+/* AskPearls Design & Customize — Dashboard partial-safe, authenticated portal API */
 (function () {
     'use strict';
     const root = document.querySelector('.design-customize-page[data-ap-page="design-customize"]');
@@ -20,10 +20,13 @@
         'dcHeading', 'dcDescription', 'dcButtonText', 'dcFooterText',
         'dcBrandName', 'dcHeaderTitle', 'dcBrandIcon', 'dcLogoUrl', 'dcHideBranding' ];
     let widgets = [], savedSettings = { ...defaults }, selectedKey = '', requestId = 0;
+    let brandingAllowed = false, brandingReady = false;
+    let loadedRaw = {};
     let busy = false, toastTimer = null, activeMode = 'light';
 
     function readSettings () {
         return {
+            ...loadedRaw,
             primary: el('dcPrimaryColor').value.toUpperCase(),
             background: el('dcBackgroundColor').value.toUpperCase(),
             text: el('dcTextColor').value.toUpperCase(),
@@ -34,7 +37,7 @@
             heading: el('dcHeading').value, description: el('dcDescription').value,
             buttonText: el('dcButtonText').value, footer: el('dcFooterText').value,
             brandName: el('dcBrandName').value.trim(), headerTitle: el('dcHeaderTitle').value.trim(),
-            logoDataUrl: '', logoUrl: el('dcLogoUrl').value.trim(), brandIcon: el('dcBrandIcon').value, hideAskPearlsBranding: el('dcHideBranding').checked
+            logoDataUrl: loadedRaw.logoDataUrl ?? loadedRaw.LogoDataUrl ?? '', logoUrl: el('dcLogoUrl').value.trim(), brandIcon: el('dcBrandIcon').value, hideAskPearlsBranding: el('dcHideBranding').checked
         };
     }
     function normalize (source) {
@@ -112,8 +115,15 @@
         if (!response.ok || data.success === false) throw new Error(data.message || data.title || 'API request failed (HTTP ' + response.status + ').');
         return data;
     }
+    function resolveWidgetPalette(s) {
+        return s.theme === "dark" ? {background:"#15231E", text:"#E7F0EC"}
+            : s.theme === "light" ? {background:"#FFFFFF", text:"#17212B"}
+            : {background:s.background, text:s.text};
+    }
     function renderPreview () {
-        const s = readSettings(); const widget = el('dcWidgetPreview');
+        const raw = readSettings(); const s = {...raw, ...resolveWidgetPalette(raw)};
+        if (!brandingAllowed) Object.assign(s, {brandName:'',headerTitle:'AskPearls Assistant',logoUrl:'',brandIcon:'stars',footer:'Powered by AskPearls',hideAskPearlsBranding:false});
+        const widget = el('dcWidgetPreview');
         el('dcPreviewBrandTitle').textContent = s.headerTitle || 'AskPearls Assistant';
         const brandIcon = el('dcPreviewBrandIcon'); brandIcon.replaceChildren();
         const assistantIcon = document.createElement('i');
@@ -133,9 +143,8 @@
             const fallback = document.createElement('i'); fallback.className = 'bi bi-stars'; companyLogo.append(fallback);
         }
         const mode = activeMode;
-        const dark = mode === 'dark' || (mode === 'mobile' && s.theme === 'dark') || (mode === 'light' && s.theme === 'dark');
-        const bg = dark ? '#15231E' : s.background;
-        const color = dark && s.text.toUpperCase() === '#17212B' ? '#E7F0EC' : s.text;
+        const dark = s.theme === 'dark';
+        const bg = s.background, color = s.text;
         root.style.setProperty('--dc-primary', s.primary);
         root.style.setProperty('--dc-widget-bg', bg);
         root.style.setProperty('--dc-widget-text', color);
@@ -149,8 +158,9 @@
         el('dcPreviewDescription').textContent = s.description;
         el('dcPreviewButton').replaceChildren(document.createTextNode((s.buttonText || 'Get started') + ' '));
         const icon = document.createElement('i'); icon.className = 'bi bi-arrow-right'; el('dcPreviewButton').append(icon);
-        el('dcPreviewFooter').textContent = s.hideAskPearlsBranding ? s.footer :
-            (s.footer.toLowerCase().includes('askpearls') ? s.footer : s.footer + ' · AskPearls');
+        const footer = s.footer.trim();
+        el('dcPreviewFooter').textContent = [footer !== '0' && footer !== 'Powered by AskPearls' ? footer : '', s.hideAskPearlsBranding ? '' : 'Powered by AskPearls'].filter(Boolean).join(' · ');
+        el('dcPreviewFooter').hidden = !el('dcPreviewFooter').textContent;
         for (const id of [ 'dcPreviewHeading', 'dcPreviewDescription', 'dcPreviewFooter' ]) el(id).style.color = color;
         const radius = s.buttonShape === 'pill' ? '999px' : s.buttonShape === 'square' ? '2px' : s.radius + 'px';
         el('dcPreviewButton').style.borderRadius = radius;
@@ -193,14 +203,15 @@
         }
     }
     async function selectWidget (key) {
-        const seq = ++requestId; selectedKey = key; notice('');
+        const seq = ++requestId; selectedKey = key; loadedRaw = {}; notice('');
         el('dcWidgetVersion').textContent = '—';
-        if (!key) { el('dcWidgetMessage').textContent = 'Choose a widget to customize.'; applySettings(defaults); savedSettings = readSettings(); updateDirty(); return; }
+        if (!key) { loadedRaw = {}; el('dcWidgetMessage').textContent = 'Choose a widget to customize.'; applySettings(defaults); savedSettings = readSettings(); updateDirty(); return; }
         setBusy(true);
         try {
             const data = await api('/widgets/' + encodeURIComponent(key) + '/draft/configuration');
             if (seq !== requestId) return;
-            applySettings(data.configuration || defaults); savedSettings = readSettings();
+            loadedRaw = data.configuration || {};
+            applySettings(loadedRaw); savedSettings = readSettings();
             const w = widgets.find(w => widgetKey(w) === key);
             AskPearlsWidgetVersion.update("dcWidgetVersion", w);
 
@@ -216,6 +227,8 @@
     async function save () {
         if (!selectedKey || busy) return;
         const key = selectedKey, payload = readSettings();
+        if (!brandingReady) { notice('Branding permissions unavailable. Reopen this page.', 'warning'); return; }
+        if (!brandingAllowed && (payload.brandName || payload.logoUrl || payload.logoDataUrl || !['','AskPearls Assistant'].includes(payload.headerTitle) || !['','stars'].includes(payload.brandIcon) || !['','Powered by AskPearls'].includes(payload.footer) || payload.hideAskPearlsBranding)) { notice('This draft contains premium branding. Upgrade to edit it without losing branding.', 'warning'); return; }
         if (payload.logoUrl && !/^https:\/\/[^\s/]+/i.test(payload.logoUrl)) {
             notice('Company logo must be a public HTTPS URL.', 'warning'); return;
         }
@@ -251,9 +264,6 @@
         });
     }
     el('dcTheme').addEventListener('change', () => {
-        const theme = el('dcTheme').value;
-        if (theme === 'dark') { el('dcBackgroundColor').value = '#15231E'; el('dcTextColor').value = '#E7F0EC'; }
-        if (theme === 'light') { el('dcBackgroundColor').value = '#FFFFFF'; el('dcTextColor').value = '#17212B'; }
         syncHexInputs(); changed();
     });
     root.querySelectorAll('.dc-preview-mode').forEach(b => b.addEventListener('click', () => { activeMode = b.dataset.dcMode; renderPreview(); }));
@@ -327,5 +337,17 @@
         await selectWidget(next);
     });
     applySettings(defaults); savedSettings = readSettings(); updateDirty();
-    loadWidgets();
+    async function initialize () {
+        const ids = ['dcBrandName','dcHeaderTitle','dcBrandIcon','dcLogoUrl','dcRemoveLogo','dcFooterText','dcHideBranding'];
+        ids.forEach(id => el(id).disabled = true);
+        try {
+            const p = await api('/widgets/branding-permissions');
+            brandingAllowed = ['companyName','companyLogo','customAssistantIcon','customFooterText','removeAskPearlsBranding'].every(k => p[k] === true);
+            brandingReady = true;
+        } catch (err) { console.warn('Branding permissions unavailable', err); }
+        ids.forEach(id => el(id).disabled = !brandingAllowed);
+        root.querySelector('.dc-branding-note').textContent = !brandingReady ? 'Branding permissions unavailable.' : brandingAllowed ? 'Included in your plan.' : 'Upgrade to Professional or Premium to unlock branding.';
+        await loadWidgets();
+    }
+    initialize();
 })();
