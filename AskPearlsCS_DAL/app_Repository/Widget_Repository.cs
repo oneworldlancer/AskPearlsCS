@@ -855,14 +855,6 @@ public class Widget_Repository : IWidget_Repository
         if (publishedVersions.Count > 1)
             return Conflict(new { success = false, message = "Multiple active published versions exist." });
 
-        var maxNumber = versions
-            .Select(x => int.TryParse(x.WidgetVersionNumber,
-                System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out var n) ? n : 0)
-            .DefaultIfEmpty(0).Max();
-        var nextVersionNumber = checked(maxNumber + 1).ToString(
-            System.Globalization.CultureInfo.InvariantCulture);
         var now = DateTime.UtcNow;
         var json = JsonSerializer.Serialize(request);
         var draft = drafts.SingleOrDefault();
@@ -896,48 +888,7 @@ public class Widget_Repository : IWidget_Repository
         }
         else
         {
-            var previousNumber = draft.WidgetVersionNumber;
-            var draftToken = draft.WidgetVersionTokenId;
-
-            // Keep existing draft content attached to the same draft revision.
-            // Never touch rows belonging to the published version.
-            var questions = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionLists
-                .Where(x => x.OwnerUserTokenId == ownerUserTokenId &&
-                            x.WidgetPublicKey == publicKey &&
-                            x.WidgetTokenId == widget.WidgetTokenId &&
-                            x.WidgetVersionNumber == previousNumber &&
-                            x.WidgetVersionTokenId == draftToken)
-                .ToListAsync();
-            foreach (var row in questions) row.WidgetVersionNumber = nextVersionNumber;
-
-            var answers = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionAnswerLists
-                .Where(x => x.OwnerUserTokenId == ownerUserTokenId &&
-                            x.WidgetPublicKey == publicKey &&
-                            x.WidgetTokenId == widget.WidgetTokenId &&
-                            x.WidgetVersionNumber == previousNumber &&
-                            x.WidgetVersionTokenId == draftToken)
-                .ToListAsync();
-            foreach (var row in answers) row.WidgetVersionNumber = nextVersionNumber;
-
-            var recommendations = await _dbContext.AskpearlsPortalUserWebsiteWidgetRecommendationLists
-                .Where(x => x.OwnerUserTokenId == ownerUserTokenId &&
-                            x.WidgetPublicKey == publicKey &&
-                            x.WidgetTokenId == widget.WidgetTokenId &&
-                            x.WidgetVersionNumber == previousNumber &&
-                            x.WidgetVersionTokenId == draftToken)
-                .ToListAsync();
-            foreach (var row in recommendations) row.WidgetVersionNumber = nextVersionNumber;
-
-            var rules = await _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists
-                .Where(x => x.OwnerUserTokenId == ownerUserTokenId &&
-                            x.WidgetPublicKey == publicKey &&
-                            x.WidgetTokenId == widget.WidgetTokenId &&
-                            x.WidgetVersionNumber == previousNumber &&
-                            x.WidgetVersionTokenId == draftToken)
-                .ToListAsync();
-            foreach (var row in rules) row.WidgetVersionNumber = nextVersionNumber;
-
-            draft.WidgetVersionNumber = nextVersionNumber;
+            // Keep the existing draft number and token, including all related content.
             draft.WidgetConfigurationJson = json;
             draft.UpdatedAtUtc = now;
         }

@@ -50,6 +50,14 @@
         previewFooter: $("wbPreviewFooter")
     };
 
+    // Move existing controls, preserving IDs and save handlers.
+    const bottomActions = document.createElement("div");
+    bottomActions.className = "ap-bottom-save-actions";
+    bottomActions.style.cssText = 'position:sticky;bottom:0;z-index:20;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;margin-top:20px;border:1px solid var(--ap-border,var(--bs-border-color,#dce9e2));border-radius:12px;background:var(--ap-card-bg,var(--bs-body-bg,#fff));box-shadow:0 -4px 16px rgba(0,0,0,.08);';
+    [el.indicator, el.previewButton, el.save].filter(Boolean).forEach(node => bottomActions.appendChild(node));
+    if (el.saveBottom) el.saveBottom.hidden = true;
+    root.appendChild(bottomActions);
+
     const API_ROOT = "/Widget/Api";
     const STORAGE_KEY = "askpearls.activeWidgetPublicKey";
     const STORAGE_MODE = "askpearls.widgetBuilderMode";
@@ -1458,10 +1466,14 @@
             window.AskPearlsUI.toast.success({title:"Draft saved",message:"Your widget draft was saved successfully."});
             void refreshActionQuota();
 
-            // Reveal the selected widget and updated version after every successful save.
             requestAnimationFrame(() => {
                 if (!root.isConnected) return;
-                root.scrollIntoView({ behavior: "smooth", block: "start" });
+                for (let node = root.parentElement; node; node = node.parentElement) {
+                    if (/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) {
+                        node.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                }
+                root.scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
 
         } catch (error) {

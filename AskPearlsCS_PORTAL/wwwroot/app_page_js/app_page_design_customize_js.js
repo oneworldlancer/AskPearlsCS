@@ -5,6 +5,13 @@
     if (!root || root.dataset.dcInitialized === 'true') return;
     root.dataset.dcInitialized = 'true';
     const el = id => root.querySelector('#' + id);
+    // Move the existing action group; do not create duplicate save handlers.
+    const bottomActions = root.querySelector('.dc-header-actions');
+    if (bottomActions) {
+        bottomActions.style.cssText = 'position:sticky;bottom:0;z-index:20;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;margin-top:20px;border:1px solid var(--ap-border,var(--bs-border-color,#dce9e2));border-radius:12px;background:var(--ap-card-bg,var(--bs-body-bg,#fff));box-shadow:0 -4px 16px rgba(0,0,0,.08);';
+        root.appendChild(bottomActions);
+    }
+
     const apiBase = (root.dataset.apiBase || '/Widget/Api').replace(/\/+$/, '');
     const defaults = {
         primary: '#0DA88B', background: '#FFFFFF', text: '#17212B', theme: 'custom',
@@ -246,6 +253,15 @@
 
             el('dcWidgetMessage').textContent = 'Draft saved successfully.';
             toast('Draft saved' + (data.versionNumber != null ? ' as v' + data.versionNumber : '') + '.');
+            requestAnimationFrame(() => {
+                if (!root.isConnected) return;
+                for (let node = root.parentElement; node; node = node.parentElement) {
+                    if (/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) {
+                        node.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                }
+                root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
         } catch (err) { notice(err.message); console.error('Design & Customize: save failed', err); }
         finally { setBusy(false); }
     }
