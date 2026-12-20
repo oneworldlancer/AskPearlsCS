@@ -329,6 +329,7 @@
         text('peDomainListCount', state.quota ? `${ state.quota.used } / ${ state.quota.limit ?? 'Unlimited' } account domains` : String(count));
         if ($('peDomainEmpty')) $('peDomainEmpty').hidden = count !== 0;
         list.hidden = count === 0;
+        window.AskPearlsListPager?.sync(list, {rows: ":scope > .pe-domain-row", label: "Domains", relatedNext: "[data-pe-dns-panel-for]", context: keyOf(state.selected) || ""});
         const q = state.quota;
         const ready = !!state.selected && !!q && !state.domainBusy && !state.domainLoading;
         const full = q?.limit != null && Number(q.used) >= Number(q.limit);
@@ -400,3 +401,4 @@
     console.info('[AskPearls Publish] Initializing widget list:', endpoint);
     loadWidgets();
 })();
+

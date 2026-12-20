@@ -13,9 +13,21 @@
     </div>
     <div id="apNotifError" class="ap-n-error" role="alert" hidden></div>
     <div id="apNotifList" class="ap-n-list" aria-live="polite"><div class="ap-n-empty">Loading notifications…</div></div>
-    <div class="ap-n-pagination">
-        <button type="button" class="ap-n-btn" id="apNotifPrev">Previous</button><span id="apNotifPageLabel"></span><button type="button" class="ap-n-btn" id="apNotifNext">Next</button>
-    </div>
+    <nav id="apNotifPager" aria-label="Notifications pagination">
+        <div class="ap-inventory-pager d-flex flex-wrap align-items-center justify-content-between gap-2 border-top mt-2 pt-2 small">
+            <label class="d-flex align-items-center gap-2 mb-0">Notifications per page
+                <select id="apNotifSize" class="form-select form-select-sm w-auto"><option value="5">5</option><option selected value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
+            </label>
+            <span id="apNotifRange" aria-live="polite"></span>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" class="ap-n-btn" id="apNotifFirst" aria-label="First page" disabled>«</button>
+                <button type="button" class="ap-n-btn" id="apNotifPrev" aria-label="Previous page" disabled>‹</button>
+                <span id="apNotifPageLabel" aria-live="polite"></span>
+                <button type="button" class="ap-n-btn" id="apNotifNext" aria-label="Next page" disabled>›</button>
+                <button type="button" class="ap-n-btn" id="apNotifLast" aria-label="Last page" disabled>»</button>
+            </div>
+        </div>
+    </nav>
 </div>
 
 <!-- Only ONE modal. Keep inside the AJAX-loaded notifications partial. -->
@@ -70,3 +82,7 @@
         </div>
     </div>
 </div>
+
+
+<link href="~/app_css/app_inventory_pagination.css" rel="stylesheet" asp-append-version="true" />
+<script src="~/app_page_js/app_page_notifications_js.js" asp-append-version="true"></script>

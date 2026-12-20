@@ -47,3 +47,6 @@
     .ap-inventory-pager { justify-content: flex-start; padding-inline: .5rem; }
     .ap-inventory-page-controls { flex-basis: 100%; }
 }
+
+.ap-list-pager-shell[hidden] { display: none !important; }
+.ap-list-pager-shell .ap-inventory-pager { min-width: 0; }

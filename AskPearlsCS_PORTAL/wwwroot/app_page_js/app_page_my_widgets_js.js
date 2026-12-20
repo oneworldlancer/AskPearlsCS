@@ -145,6 +145,10 @@
         const hasWidgets = filtered.length > 0;
         list.hidden = !hasWidgets;
         empty.hidden = hasWidgets;
+        window.AskPearlsListPager?.sync(list, {
+            rows: ":scope > .widget-table-row", label: "Widgets",
+            context: JSON.stringify([query, filter])
+        });
         if (!hasWidgets && widgets.length > 0) {
             const title = empty.querySelector("h3");
             const message = empty.querySelector("#widgetEmptyMessage");
@@ -166,6 +170,7 @@
         loading.hidden = false;
         error.hidden = true;
         list.hidden = true;
+        window.AskPearlsListPager?.suspend(list);
         empty.hidden = true;
         try {
             const response = await fetch(`${ apiBase }/widgets`, {
@@ -288,3 +293,4 @@
     });
     loadWidgets();
 })();
+

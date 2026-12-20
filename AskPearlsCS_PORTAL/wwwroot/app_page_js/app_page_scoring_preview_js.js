@@ -411,6 +411,10 @@
         });
 
         status();
+        window.AskPearlsListPager?.sync($("spAllocationEditor"), {
+            rows: ":scope > div:has(.sp-allocation-card)", label: "Allocations",
+            context: JSON.stringify([$("spWidgetSelect").value,q.id,a])
+        });
     }
 
     function editAnswers () {
@@ -467,6 +471,7 @@
                 results();
             };
         });
+        window.AskPearlsListPager?.sync($("spVisitorAnswers"), {rows: ":scope > div", label: "Questions", context: $("spWidgetSelect").value});
     }
 
     // =====================================================
@@ -489,8 +494,11 @@
             $(id).innerHTML = "";
         }
 
-        if (!ok)
+        if (!ok) {
+            window.AskPearlsListPager?.suspend($("spRanking"));
+            window.AskPearlsListPager?.suspend($("spBreakdown"));
             return;
+        }
 
         const max = qs.length * MAX;
 
@@ -590,6 +598,10 @@
                 <td>${ score(r) } / ${ max }</td>
             `).join("") +
             "</tr>";
+        const widgetContext = $("spWidgetSelect").value;
+        window.AskPearlsListPager?.sync($("spRanking"), {rows: ":scope > .sp-result", label: "Recommendations", context: widgetContext});
+        const breakdown = $("spBreakdown");
+        window.AskPearlsListPager?.sync(breakdown, {rows: ":scope > tr", anchor: breakdown.closest(".table-responsive"), label: "Answers", context: widgetContext});
     }
 
     // =====================================================
@@ -1070,3 +1082,4 @@
         .catch(e => alert(e.message, "danger"));
 
 })();
+

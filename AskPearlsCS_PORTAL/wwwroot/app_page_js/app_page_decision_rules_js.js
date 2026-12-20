@@ -177,6 +177,7 @@
             ).join("") +
             `</select></div>`
         ).join("");
+        window.AskPearlsListPager?.sync(grid, {rows: ":scope > .dr-field", label: "Questions", context: selectedWidgetKey});
     }
 
     // =====================================================
@@ -885,6 +886,10 @@
         updateConditionCount();
         updateLogicButtons();
         updateRuleSummary();
+        window.AskPearlsListPager?.sync(list, {
+            rows: ":scope > .dr-condition-card", relatedPrevious: ".dr-condition-connector",
+            label: "Conditions", context: String(editingId ?? "new")
+        });
     }
 
     function addCondition () {
@@ -903,6 +908,7 @@
             '"]'
         );
 
+        if (questionSelect) window.AskPearlsListPager?.reveal($("[data-dr-condition-list]"), questionSelect);
         questionSelect?.focus();
     }
 
@@ -1054,6 +1060,7 @@
                 '"]'
             );
 
+            if (firstSelect) window.AskPearlsListPager?.reveal($("[data-dr-condition-list]"), firstSelect);
             firstSelect?.focus();
 
             return false;
@@ -1286,6 +1293,10 @@
             `rule${ rules.length === 1 ? "" : "s" }`;
 
         updateStats();
+        window.AskPearlsListPager?.sync(tbody, {
+            rows: ":scope > tr:has([data-dr-action])", anchor: tbody.closest(".dr-table-wrap"), label: "Rules",
+            context: JSON.stringify([selectedWidgetKey, search, filter])
+        });
     }
 
     // =====================================================

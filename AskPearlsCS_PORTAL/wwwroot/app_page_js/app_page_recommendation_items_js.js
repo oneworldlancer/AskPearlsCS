@@ -34,12 +34,15 @@
         const query = $("riSearch").value.trim().toLowerCase(), filter = $("riStatusFilter").value;
         const shown = items.filter(x => (!query || [ x.name, x.key, x.description ].some(v => String(v || "").toLowerCase().includes(query))) && (filter === "all" || (filter === "active" ? x.active : !x.active)));
         $("riTotalCount").textContent = String(items.length); $("riActiveCount").textContent = String(items.filter(x => x.active).length);
-        if (!shown.length) { tbody.innerHTML = `<tr><td colspan="5" class="ri-empty">${ items.length ? "No recommendations match your search." : "No recommendations yet. Add the first recommendation item." }</td></tr>`; return; }
+        const paging = {rows: ":scope > tr:has([data-edit])", anchor: tbody.closest(".ri-table-wrap"), label: "Recommendations", context: JSON.stringify([selectedKey,query,filter])};
+        if (!shown.length) { tbody.innerHTML = `<tr><td colspan="5" class="ri-empty">${ items.length ? "No recommendations match your search." : "No recommendations yet. Add the first recommendation item." }</td></tr>`; window.AskPearlsListPager?.sync(tbody,paging); return; }
         tbody.innerHTML = shown.map(x => `<tr><td><button type="button" class="ri-item-name ri-item-link" data-edit="${ esc(x.id) }">${ esc(x.name) }</button><span class="ri-item-sub">Recommendation outcome</span></td><td><code class="ri-key">${ esc(x.key) }</code></td><td>${ esc(optionalText(x.description) || "—") }</td><td><span class="ri-badge${ x.active ? "" : " inactive" }">${ x.active ? "● Active" : "Inactive" }</span></td><td><div class="ri-row-actions"><button class="ri-button" type="button" data-edit="${ esc(x.id) }">Edit</button><button class="ri-button" type="button" data-toggle="${ esc(x.id) }">${ x.active ? "Deactivate" : "Activate" }</button></div></td></tr>`).join("");
+        window.AskPearlsListPager?.sync(tbody,paging);
     }
     async function loadItems () {
         const widget = currentWidget();
         items = []; versionNumber = "";
+        window.AskPearlsListPager?.suspend(tbody);
         AskPearlsWidgetVersion.update("riWidgetVersion", widget);
         $("riAddButton").disabled = !widget;
         const sequence = ++loadSequence;
@@ -164,3 +167,4 @@
     });
     loadWidgets();
 })();
+

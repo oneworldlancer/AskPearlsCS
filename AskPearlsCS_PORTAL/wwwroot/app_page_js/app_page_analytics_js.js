@@ -34,6 +34,7 @@
         }
         changeText('anWidgetCount',data.widgets.length+' widget'+(data.widgets.length===1?'':'s'));
         $('anWidgetEmpty').hidden=data.widgets.length>0;
+        window.AskPearlsListPager?.sync(body,{rows:':scope > tr',anchor:body.closest('.an-table-scroll'),label:'Widgets',context:JSON.stringify([$('anDateRange').value,$('anWidget').value,$('anActivityType').value])});
     }
     function localTime(value) {
         let s=String(value??''); if(!s) return '—';
@@ -94,6 +95,7 @@
     }
     async function refresh() {
         const id=++sequence; controller?.abort(); controller=new AbortController(); data=null;
+        window.AskPearlsListPager?.suspend($('anWidgetTableBody'));
         for(const id of ['anActivityFirst','anActivityPrev','anActivityNext','anActivityLast']) $(id).disabled=true;
         const exportBtn=$('anExportBtn'); if(exportBtn)exportBtn.disabled=true;
         const qs=new URLSearchParams({days:$('anDateRange').value,widget:$('anWidget').value,activityType:$('anActivityType').value,activityPage:String(activityPage),activityPageSize:$('anActivityPageSize').value});

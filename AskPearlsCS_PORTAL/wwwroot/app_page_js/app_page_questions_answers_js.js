@@ -250,6 +250,7 @@
 
         $("questionList").innerHTML =
             '<p class="empty-state">Loading questions…</p>';
+        window.AskPearlsListPager?.suspend($("questionList"));
 
         $("questionOverview").innerHTML =
             '<p class="empty-state">Loading question details…</p>';
@@ -590,6 +591,11 @@
                 No questions yet. Select Add to create your first question.
                </p>`;
 
+        window.AskPearlsListPager?.sync($("questionList"), {
+            rows: ":scope > [data-select-question]", label: "Questions",
+            context: currentWidget()?.publicKey || "", selected: ".active"
+        });
+
         const question = selectedQuestion();
 
         $("editQuestionButton").disabled =
@@ -650,6 +656,8 @@
             </div>
         `;
 
+        const optionsField = $("questionOverview").querySelector(".field:has(> .option-display)");
+        window.AskPearlsListPager?.sync(optionsField, {rows: ":scope > .option-display", label: "Answers"});
         renderPreview(question);
     }
 
@@ -782,6 +790,7 @@
 
         answerList.appendChild(row);
         updateOptionNumbers();
+        if (!backdrop.hidden) window.AskPearlsListPager?.reveal(answerList, row);
     }
 
     function updateOptionNumbers () {
@@ -792,6 +801,7 @@
                 ).textContent = index + 1;
             }
         );
+        window.AskPearlsListPager?.sync(answerList, {rows: ":scope > .qna-answer-row", label: "Answers"});
     }
 
     // =====================================================
@@ -832,6 +842,7 @@
             : [ "", "" ];
 
         options.forEach(option => addOption(option));
+        window.AskPearlsListPager?.reset(answerList);
 
         clearError();
 
@@ -929,6 +940,8 @@
             options.length < 2 ||
             options.some(option => !option)
         ) {
+            const missing = [...answerList.querySelectorAll(".qna-answer-input")].find(input => !input.value.trim());
+            if (missing) window.AskPearlsListPager?.reveal(answerList, missing);
             showError(
                 "Enter at least two answer options, " +
                 "and make sure none are empty."
@@ -1222,3 +1235,4 @@
     loadWidgets();
 
 })();
+

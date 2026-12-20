@@ -502,3 +502,29 @@ body[data-theme="dark"] [data-ap-page="dashboard"] {
     }
 }
 
+
+
+
+/* ==========================================
+   DASHBOARD - WORKFLOW CARD ALIGNMENT
+   ========================================== */
+
+[data-ap-page="dashboard"] .ap-dashboard-workflow-item {
+    display: flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+    /* Push the action buttons and badges to the bottom */
+
+    [data-ap-page="dashboard"] .ap-dashboard-workflow-item > :last-child {
+        margin-top: auto !important;
+    }
+
+    /* Maintain consistent spacing above the actions */
+
+    [data-ap-page="dashboard"] .ap-dashboard-workflow-item p {
+        margin-bottom: 16px;
+    }
