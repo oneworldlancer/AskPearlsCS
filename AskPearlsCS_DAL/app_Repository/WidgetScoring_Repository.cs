@@ -55,4 +55,30 @@ public sealed class WidgetScoring_Repository(DBContextModel db) : IWidgetScoring
         await tx.CommitAsync(ct);
         return new(token!, d.WidgetVersionNumber!, stored);
     }
+    public async Task<IReadOnlyList<ScoringAllocation>?> GetPublishedAllocationsAsync(string publicKey, string widgetToken, string versionToken, CancellationToken ct = default)
+    {
+        if (!Valid(publicKey) || !Valid(widgetToken) || !Valid(versionToken)) throw new InvalidOperationException("Invalid published identity.");
+        var versions = await db.AskpearlsPortalUserWebsiteWidgetVersionLists.AsNoTracking().Where(x => x.WidgetPublicKey == publicKey && x.WidgetTokenId == widgetToken && x.WidgetVersionTokenId == versionToken && x.WidgetStatusCode == "published" && x.IsActive == true && x.IsVisible == true).ToListAsync(ct);
+        if (versions.Count != 1 || !Valid(versions[0].OwnerUserTokenId)) throw new InvalidOperationException("Published version changed.");
+        var owner = versions[0].OwnerUserTokenId!;
+        var rows = await new WidgetDraftVersionManager(db).ConfigurationScores(owner, publicKey, widgetToken, versionToken).AsNoTracking().ToListAsync(ct);
+        if (rows.Count == 0) return null;
+        var active = rows.Where(x => x.IsActive == true && x.IsVisible == true).ToList();
+        var qs = await db.AskpearlsPortalUserWebsiteWidgetQuestionLists.AsNoTracking().Where(x => x.OwnerUserTokenId == owner && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widgetToken && x.WidgetVersionTokenId == versionToken && x.IsActive == true && x.IsVisible == true).ToListAsync(ct);
+        var ans = await db.AskpearlsPortalUserWebsiteWidgetQuestionAnswerLists.AsNoTracking().Where(x => x.OwnerUserTokenId == owner && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widgetToken && x.WidgetVersionTokenId == versionToken && x.IsActive == true && x.IsVisible == true).ToListAsync(ct);
+        var recs = await db.AskpearlsPortalUserWebsiteWidgetRecommendationLists.AsNoTracking().Where(x => x.OwnerUserTokenId == owner && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widgetToken && x.WidgetVersionTokenId == versionToken && x.IsActive == true && x.IsVisible == true).ToListAsync(ct);
+        var rules = await db.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists.AsNoTracking().Where(x => x.OwnerUserTokenId == owner && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widgetToken && x.WidgetVersionTokenId == versionToken && x.IsActive == true && x.IsVisible == true).ToListAsync(ct);
+        var pairs = (from q in qs from a in ans where q.WidgetQuestionTokenId == a.WidgetQuestionTokenId select (Q:q.WidgetQuestionKey!, A:a.WidgetAnswerKey!)).ToList();
+        var keys = recs.Select(x => x.RecommendationKey!).ToList();
+        if (qs.Count == 0 || pairs.Count == 0 || keys.Count == 0 || pairs.Any(x => !Valid(x.Q) || !Valid(x.A)) || keys.Any(x => !Valid(x)) || pairs.Distinct().Count() != pairs.Count || keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != keys.Count || qs.Any(q => !pairs.Any(p => p.Q == q.WidgetQuestionKey))) throw new InvalidOperationException("Invalid published scoring structure.");
+        var seen = new HashSet<(string,string,string)>();
+        foreach (var a in active)
+        {
+            if (!Valid(a.WidgetQuestionKey) || !Valid(a.WidgetAnswerKey) || !Valid(a.RecommendationKey) || a.AllocatedPoints is null || a.AllocatedPoints < 0 || a.AllocatedPoints > 50 || !pairs.Contains((a.WidgetQuestionKey!,a.WidgetAnswerKey!)) || !keys.Contains(a.RecommendationKey!) || !seen.Add((a.WidgetQuestionKey!,a.WidgetAnswerKey!,a.RecommendationKey!))) throw new InvalidOperationException("Invalid published scoring allocation.");
+            if (a.AllocatedPoints > 0 && !rules.Any(r => r.WidgetQuestionKey == a.WidgetQuestionKey && r.WidgetAnswerKey == a.WidgetAnswerKey && r.RecommendationKey == a.RecommendationKey)) throw new InvalidOperationException("Published allocation has no matching rule.");
+        }
+        foreach (var p in pairs)
+            if (active.Where(x => x.WidgetQuestionKey == p.Q && x.WidgetAnswerKey == p.A).Sum(x => x.AllocatedPoints ?? 0) != 50) throw new InvalidOperationException("Incomplete published scoring allocations.");
+        return active.Select(x => new ScoringAllocation(x.WidgetQuestionKey!, x.WidgetAnswerKey!, x.RecommendationKey!, x.AllocatedPoints!.Value)).ToList();
+    }
 }

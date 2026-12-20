@@ -59,6 +59,10 @@
         }
 
         AskPearlsWidgetVersion.update("peVersion", w);
+        if (w && !draft && $('peVersion')) $('peVersion').textContent = `Draft — · Live ${live ? 'v' + liveOf(w) : '—'}`;
+        for (const [name, value] of Object.entries({ peSelectedKey: keyOf(w), peHasDraft: String(draft), peHasLive: String(live), peBusy: String(state.loading || state.publishing) })) {
+            if (root.dataset[name] !== value) root.dataset[name] = value;
+        }
 
         text('peSummaryStatus', !w ? 'No widget selected' : draft ? 'Draft ready' : live ? 'Published' : 'Not published');
         text('peStatusDescription', !w ? 'Select a widget to view its publishing status.' : draft ? (live ? 'Saved draft is ready; the current published version remains live.' : 'Saved draft is ready to publish.') : live ? 'Published version is live.' : 'Save a design draft before publishing.');

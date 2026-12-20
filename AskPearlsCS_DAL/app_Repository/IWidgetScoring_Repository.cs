@@ -8,4 +8,6 @@ public interface IWidgetScoring_Repository
 {
     Task<ScoringSnapshot> GetDraftAsync(string owner, string publicKey, CancellationToken ct = default);
     Task<ScoringSnapshot> SaveDraftAsync(string owner, string publicKey, string expectedVersionToken, string expectedVersionNumber, IReadOnlyList<ScoringAllocation> allocations, CancellationToken ct = default);
+    // Null means a valid published legacy version with no configuration allocations.
+    Task<IReadOnlyList<ScoringAllocation>?> GetPublishedAllocationsAsync(string publicKey, string widgetToken, string versionToken, CancellationToken ct = default);
 }
