@@ -547,28 +547,106 @@
     const brandingDefaults = {brandName:"", headerTitle:"AskPearls Assistant", logoUrl:"", brandIcon:"stars", footer:"Powered by AskPearls", hideAskPearlsBranding:false};
     function installBranding () {
         const panel = el.primary?.closest("[data-wb-panel]");
-        if (!panel) return;
-        const group = document.createElement("fieldset");
-        group.style.cssText = "display:grid;gap:12px;margin:16px 0;min-width:0";
-        const legend = document.createElement("legend"); legend.textContent = "Widget Branding — Professional & Premium (font available on all plans)"; group.append(legend);
-        const note = document.createElement("p"); group.append(note); el.brandingNote = note;
-        for (const [key, labelText, type, choices, max] of [
-            ["font","Font","select",[["system","System"],["Inter, Arial, sans-serif","Inter"],["Arial, sans-serif","Arial"],["Georgia, serif","Georgia"],["Verdana, sans-serif","Verdana"]]],
-            ["brandName","Company name","text",null,100], ["headerTitle","Assistant header title","text",null,80],
-            ["logoUrl","Company logo (HTTPS URL)","url",null,2048],
-            ["brandIcon","Assistant icon","select",[["stars","Stars"],["building","Building"],["chat","Chat"],["robot","Robot"]]],
-            ["footer","Custom footer text","text",null,80], ["hideAskPearlsBranding","Remove Powered by AskPearls","checkbox"]
-        ]) {
-            const label = document.createElement("label"); label.style.cssText="display:grid;gap:6px";
-            const caption = document.createElement("span"); caption.textContent=labelText;
+        if (!panel || el.font) return;
+
+        function createField (key, labelText, type, choices, max) {
+            const field = document.createElement("div");
+            const label = document.createElement("label");
             const input = document.createElement(type === "select" ? "select" : "input");
-            input.id = "wbBranding_" + key; input.className = type === "select" ? "form-select" : type === "checkbox" ? "form-check-input" : "form-control";
-            if (type === "select") choices.forEach(([v,t])=>input.add(new Option(t,v))); else input.type=type;
-            if (max) input.maxLength=max;
-            label.append(caption,input); group.append(label); el[key]=input;
-            input.addEventListener("input",markDirty); input.addEventListener("change",markDirty);
+
+            input.id = "wbBranding_" + key;
+            label.htmlFor = input.id;
+            label.textContent = labelText;
+
+            if (type === "checkbox") {
+                field.className = "form-check mb-0";
+                input.type = "checkbox";
+                input.className = "form-check-input";
+                label.className = "form-check-label";
+                field.append(input, label);
+            } else {
+                field.className = "mb-3";
+                label.className = "form-label fw-semibold";
+                input.className = type === "select" ? "form-select" : "form-control";
+
+                if (type === "select") {
+                    choices.forEach(([v, t]) => input.add(new Option(t, v)));
+                } else {
+                    input.type = type;
+                }
+
+                if (max) input.maxLength = max;
+                field.append(label, input);
+            }
+
+            el[key] = input;
+            input.addEventListener("input", markDirty);
+            input.addEventListener("change", markDirty);
+            return field;
         }
-        panel.append(group); resetBranding(null); applyBrandingLocks();
+
+        // Font is a standard appearance setting on every plan.
+        const fontField = createField("font", "Font", "select", [
+            ["system", "System"],
+            ["Inter, Arial, sans-serif", "Inter"],
+            ["Arial, sans-serif", "Arial"],
+            ["Georgia, serif", "Georgia"],
+            ["Verdana, sans-serif", "Verdana"]
+        ]);
+
+        const fontNote = document.createElement("div");
+        fontNote.id = "wbFontNote";
+        fontNote.className = "small text-muted mt-1";
+        fontNote.textContent = "Available on all plans.";
+        fontField.append(fontNote);
+        el.font.setAttribute("aria-describedby", fontNote.id);
+
+        // Keep paid branding visually distinct from standard appearance.
+        const group = document.createElement("div");
+        group.className = "border rounded-3 p-3 mt-4 mb-3";
+        group.style.minWidth = "0";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-labelledby", "wbBrandingHeading");
+        group.setAttribute("aria-describedby", "wbBrandingNote");
+
+        const headingRow = document.createElement("div");
+        headingRow.className = "d-flex align-items-center flex-wrap gap-2 mb-2";
+
+        const heading = document.createElement("h3");
+        heading.id = "wbBrandingHeading";
+        heading.className = "h6 fw-bold mb-0";
+        heading.textContent = "Widget Branding";
+
+        const planBadge = document.createElement("span");
+        planBadge.className = "badge rounded-pill text-bg-secondary text-wrap";
+        planBadge.textContent = "Professional & Premium";
+
+        headingRow.append(heading, planBadge);
+        group.append(headingRow);
+
+        const note = document.createElement("p");
+        note.id = "wbBrandingNote";
+        note.className = "small text-muted mb-3";
+        group.append(note);
+        el.brandingNote = note;
+
+        for (const [key, labelText, type, choices, max] of [
+            ["brandName", "Company name", "text", null, 100],
+            ["headerTitle", "Assistant header title", "text", null, 80],
+            ["logoUrl", "Company logo (HTTPS URL)", "url", null, 2048],
+            ["brandIcon", "Assistant icon", "select", [
+                ["stars", "Stars"], ["building", "Building"],
+                ["chat", "Chat"], ["robot", "Robot"]
+            ]],
+            ["footer", "Custom footer text", "text", null, 80],
+            ["hideAskPearlsBranding", "Remove Powered by AskPearls", "checkbox"]
+        ]) {
+            group.append(createField(key, labelText, type, choices, max));
+        }
+
+        panel.append(fontField, group);
+        resetBranding(null);
+        applyBrandingLocks();
     }
     function resetBranding(source) {
         for (const key of brandingKeys) {
@@ -580,7 +658,7 @@
     }
     function applyBrandingLocks() {
         for (const key of brandingKeys) if(el[key]) el[key].disabled=state.busy || !brandingAllowed;
-        if(el.brandingNote) el.brandingNote.textContent = !brandingReady ? "Branding permissions unavailable. Retry by reopening this page." : brandingAllowed ? "Professional / Premium branding enabled." : "Company branding and custom footer require Professional or Premium. Powered by AskPearls is mandatory.";
+        if (el.brandingNote) el.brandingNote.textContent = !brandingReady ? "Branding permissions unavailable. Reopen the builder to retry." : brandingAllowed ? "Included in your plan. Customize your assistant identity and footer." : "Upgrade to Professional or Premium to customize branding. Powered by AskPearls is required on your plan.";
     }
     async function refreshBrandingPermissions() {
         brandingReady=false; brandingAllowed=false; applyBrandingLocks();
