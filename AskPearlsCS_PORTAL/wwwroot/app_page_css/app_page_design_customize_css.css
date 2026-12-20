@@ -808,8 +808,8 @@
 /* Live Preview: make decorative icons clearly visible */
 .ap-page.design-customize-page .dc-brand-icon,
 .ap-page.design-customize-page .dc-welcome-icon {
-    background: #d9f5ed !important;
-    color: #087f68 !important;
+    background: color-mix(in srgb, var(--dc-primary, #0da88b) 13%, transparent) !important;
+    color: var(--dc-primary, #0da88b) !important;
     opacity: 1 !important;
 }
 
@@ -994,7 +994,7 @@
             display: none;
         }
 
-.design-customize-page .dc-welcome-icon.has-logo {
+.ap-page.design-customize-page .dc-welcome-icon.has-logo {
     background: transparent !important;
     overflow: hidden;
 }

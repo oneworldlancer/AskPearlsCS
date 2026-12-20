@@ -1643,3 +1643,81 @@ body[data-bs-theme="dark"] .decision-rules-page .dr-rule-summary {
     background: rgba(255,255,255,.15);
     margin-right: 4px;
 }
+
+
+
+/* Clickable decision rule titles */
+
+.decision-rules-page .dr-rule-link {
+    display: inline-block;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color .15s ease;
+}
+
+    .decision-rules-page .dr-rule-link:hover,
+    .decision-rules-page .dr-rule-link:focus-visible {
+        color: var(--ap-primary, #087f6b) !important;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    .decision-rules-page .dr-rule-link:focus-visible {
+        text-decoration: underline;
+        outline: 2px solid currentColor;
+        outline-offset: 3px;
+    }
+
+
+/* Center the Priority column */
+[data-ap-page="decision-rules"] table thead th:nth-child(4),
+[data-ap-page="decision-rules"] table tbody td:nth-child(4) {
+    text-align: center !important;
+    vertical-align: middle;
+}
+
+
+
+/* Decision Rules - Dashboard link styling */
+
+.decision-rules-page .dr-table .dr-rule-name,
+.decision-rules-page .dr-table .dr-rule-name a {
+    color: var(--ap-text, #243447) !important;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: color .15s ease;
+}
+
+    /* Light theme hover */
+
+    .decision-rules-page .dr-table .dr-rule-name:hover,
+    .decision-rules-page .dr-table .dr-rule-name a:hover {
+        color: var(--ap-primary, #087f6b) !important;
+        text-decoration: underline !important;
+        text-underline-offset: 3px;
+    }
+
+/* Dark theme hover */
+
+:is( html[data-theme="dark"], body[data-theme="dark"], html[data-bs-theme="dark"], body[data-bs-theme="dark"], html.dark, body.dark, html.dark-mode, body.dark-mode, .dark-theme, .theme-dark ) .decision-rules-page .dr-table .dr-rule-name:hover,
+:is( html[data-theme="dark"], body[data-theme="dark"], html[data-bs-theme="dark"], body[data-bs-theme="dark"], html.dark, body.dark, html.dark-mode, body.dark-mode, .dark-theme, .theme-dark ) .decision-rules-page .dr-table .dr-rule-name a:hover {
+    color: #20c979 !important;
+    text-decoration: underline !important;
+    text-underline-offset: 3px;
+}
+
+/* Center Priority column */
+
+.decision-rules-page .dr-table th:nth-child(4),
+.decision-rules-page .dr-table td:nth-child(4) {
+    text-align: center !important;
+    vertical-align: middle !important;
+}

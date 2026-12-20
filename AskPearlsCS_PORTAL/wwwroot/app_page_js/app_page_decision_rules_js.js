@@ -1159,9 +1159,14 @@
             return `
                 <tr>
                     <td>
-                        <div class="dr-rule-name">
-                            ${ escapeHtml(rule.name) }
-                        </div>
+                  <button
+    type="button"
+    class="dr-rule-name dr-rule-link"
+    data-dr-action="edit"
+    data-id="${ escapeHtml(rule.id) }"
+    title="Edit ${ escapeHtml(rule.name) }">
+    ${ escapeHtml(rule.name) }
+</button>
                         <div class="dr-rule-id">
                             ${ escapeHtml(rule.key) }
                         </div>
