@@ -1,4 +1,4 @@
-﻿.ri-page {
+.ri-page {
     --ri-surface: var(--ap-surface,#101f1a);
     --ri-border: var(--ap-border,#29443b);
     --ri-text: var(--ap-text,#e7edf3);
@@ -563,3 +563,9 @@ html[data-theme="dark"] .ri-page .ri-stat-icon, body[data-theme="dark"] .ri-page
 .ri-page .ri-modal-body > .ri-active {
     margin-bottom: 12px;
 }
+
+/* Recommendation title opens the existing edit dialog. */
+.ri-page .ri-item-link { background: none; border: 0; padding: 0; color: var(--ri-text); text-align: left; font-size: inherit; cursor: pointer; text-decoration: none !important; text-underline-offset: 3px; }
+.ri-page .ri-item-link:hover { color: var(--ri-primary); text-decoration: underline !important; }
+.ri-page .ri-item-link:focus-visible { outline: 2px solid var(--ri-primary); outline-offset: 3px; }
+.ri-page [data-required-for][hidden] { display: none !important; }

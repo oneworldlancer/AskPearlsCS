@@ -1374,7 +1374,7 @@ public class Widget_Repository : IWidget_Repository
         var widget = await FindOwnedWidget(publicKey, ownerUserTokenId);
         if (widget is null) return NotFound(new { success = false, message = "Widget was not found for this user." });
         if (request?.Items is null || request.Items.Count > 500 || request.Items.Any(x =>
-                string.IsNullOrWhiteSpace(x.Name) || x.Name.Trim().Length > 150 ||
+                string.IsNullOrWhiteSpace(x.Name) || x.Name.Trim() == "0" || x.Name.Trim().Length > 150 ||
                 string.IsNullOrWhiteSpace(x.Key) || !Regex.IsMatch(x.Key, "^[a-zA-Z][a-zA-Z0-9_-]{0,79}$") ||
                 x.Description?.Length > 1000 || x.ImageUrl?.Length > 2000 || x.Url?.Length > 2000 || x.CtaText?.Length > 100) ||
             request.Items.Select(x => x.Key.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != request.Items.Count)
@@ -1411,6 +1411,22 @@ public class Widget_Repository : IWidget_Repository
             }
         }
 
+        static bool HasValue(string? value) => !string.IsNullOrWhiteSpace(value) && value.Trim() != "0";
+        static bool ValidUrl(string? value) => Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) &&
+            (uri.Scheme == "http" || uri.Scheme == "https") && !string.IsNullOrWhiteSpace(uri.Host);
+        static string StoredValue(string? value) => HasValue(value) ? value!.Trim() : "0";
+        foreach (var item in request!.Items)
+        {
+            if (!existingByKey.ContainsKey(item.Key.Trim()) &&
+                (!HasValue(item.Description) || !ValidUrl(item.ImageUrl) || !ValidUrl(item.Url) || !HasValue(item.CtaText)))
+                return BadRequest(new { success = false, message = "New recommendations require a description, valid image and website URLs, and button text." });
+            if ((HasValue(item.ImageUrl) && !ValidUrl(item.ImageUrl)) || (HasValue(item.Url) && !ValidUrl(item.Url)))
+                return BadRequest(new { success = false, message = "Recommendation URLs must be valid HTTP or HTTPS addresses." });
+        }
+        var oldActiveKeys = existingByKey.Where(x => x.Value.IsActive == true).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var newActiveKeys = request.Items.Where(x => x.Active).Select(x => x.Key.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var scoringChanged = !oldActiveKeys.SetEquals(newActiveKeys);
+
         var incomingKeys = request!.Items.Select(x => x.Key.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in existingByKey)
@@ -1438,11 +1454,11 @@ public class Widget_Repository : IWidget_Repository
                 row.RecommendationCode = key;
                 row.RecommendationName = item.Name.Trim();
                 row.RecommendationTitle = item.Name.Trim();
-                row.RecommendationDescription = item.Description?.Trim();
-                row.RecommendationShortDescription = item.Description?.Trim();
-                row.RecommendationImageUrl = item.ImageUrl?.Trim();
-                row.RecommendationUrl = item.Url?.Trim();
-                row.RecommendationCtatext = item.CtaText?.Trim();
+                row.RecommendationDescription = StoredValue(item.Description);
+                row.RecommendationShortDescription = StoredValue(item.Description);
+                row.RecommendationImageUrl = StoredValue(item.ImageUrl);
+                row.RecommendationUrl = StoredValue(item.Url);
+                row.RecommendationCtatext = StoredValue(item.CtaText);
                 row.RecommendationSortOrder = index + 1;
                 row.ActiveStatus = item.Active ? "active" : "inactive";
                 row.IsActive = item.Active;
@@ -1472,11 +1488,11 @@ public class Widget_Repository : IWidget_Repository
                     RecommendationType = "outcome",
                     RecommendationName = item.Name.Trim(),
                     RecommendationTitle = item.Name.Trim(),
-                    RecommendationDescription = item.Description?.Trim(),
-                    RecommendationShortDescription = item.Description?.Trim(),
-                    RecommendationImageUrl = item.ImageUrl?.Trim(),
-                    RecommendationUrl = item.Url?.Trim(),
-                    RecommendationCtatext = item.CtaText?.Trim(),
+                    RecommendationDescription = StoredValue(item.Description),
+                    RecommendationShortDescription = StoredValue(item.Description),
+                    RecommendationImageUrl = StoredValue(item.ImageUrl),
+                    RecommendationUrl = StoredValue(item.Url),
+                    RecommendationCtatext = StoredValue(item.CtaText),
                     RecommendationSortOrder = index + 1,
                     IsNew = true,
                     ActiveStatus = item.Active ? "active" : "inactive",
@@ -1490,7 +1506,8 @@ public class Widget_Repository : IWidget_Repository
             savedRows.Add(row);
         }
         draft.UpdatedAtUtc = now;
-        await new WidgetDraftVersionManager(_dbContext).ConfigurationScores(ownerUserTokenId, publicKey, widget.WidgetTokenId, draft.WidgetVersionTokenId).ExecuteDeleteAsync();
+        if (scoringChanged)
+            await new WidgetDraftVersionManager(_dbContext).ConfigurationScores(ownerUserTokenId, publicKey, widget.WidgetTokenId, draft.WidgetVersionTokenId).ExecuteDeleteAsync();
         await _dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
         var ruleKeys = await _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists.AsNoTracking()

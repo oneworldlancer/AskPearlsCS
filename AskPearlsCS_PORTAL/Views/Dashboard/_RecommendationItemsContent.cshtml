@@ -29,10 +29,10 @@
                 <div class="ri-modal-body">
                     <label>Name <span>*</span><input id="riName" maxlength="150" required></label>
                     <label>Identifier <span>*</span><input id="riKey" maxlength="80" pattern="[a-zA-Z][a-zA-Z0-9_-]*" required><small>Start with a letter; use letters, numbers, underscores, or hyphens.</small></label>
-                    <label>Description<textarea id="riDescription" maxlength="1000" rows="3"></textarea></label>
-                    <label>Image URL<input id="riImageUrl" type="url" maxlength="2000"></label>
-                    <label>Website URL<input id="riUrl" type="url" maxlength="2000"></label>
-                    <label>Button text<input id="riCtaText" maxlength="100" placeholder="Learn more"></label>
+                    <label>Description <span data-required-for="riDescription" hidden>*</span><textarea id="riDescription" maxlength="1000" rows="3"></textarea></label>
+                    <label>Image URL <span data-required-for="riImageUrl" hidden>*</span><input id="riImageUrl" type="url" maxlength="2000"></label>
+                    <label>Website URL <span data-required-for="riUrl" hidden>*</span><input id="riUrl" type="url" maxlength="2000"></label>
+                    <label>Button text <span data-required-for="riCtaText" hidden>*</span><input id="riCtaText" maxlength="100" placeholder="Learn more"></label>
                     <label class="ri-active"><input id="riActive" type="checkbox" checked> Active recommendation</label>
                     <div class="ri-form-error" id="riFormError" role="alert"></div>
                 </div><footer><button class="ri-button" type="button" id="riCancel">Cancel</button><button class="ri-button ri-button-primary" type="submit" id="riSave">Save Recommendation</button></footer>

@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
     "use strict";
     const root = document.querySelector('.ri-page[data-ap-page="recommendation-items"]');
     if (!root || root.dataset.initialized === "true") return;
@@ -15,6 +15,8 @@
         || document.querySelector('meta[name="csrf-token"]')?.content || "";
     const headers = (write = false) => ({ Accept: "application/json", "Content-Type": "application/json", ...(write ? { "RequestVerificationToken": antiforgeryToken() } : {}) });
     const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ c ]));
+    const optionalText = value => String(value ?? "").trim() === "0" ? "" : String(value ?? "").trim();
+    const validUrl = value => { try { const u = new URL(value); return /^https?:\/\//i.test(value) && !!u.hostname; } catch { return false; } };
     async function read (response) { const text = await response.text(); let data = {}; try { data = text ? JSON.parse(text) : {}; } catch { throw new Error("The API returned an unreadable response."); } if (!response.ok || data.success === false) throw new Error(data.message || `API request failed (HTTP ${ response.status }).`); return data; }
     function message (text, kind) { const node = $("riMessage"); node.textContent = text || ""; node.hidden = !text; node.className = "ri-message" + (kind ? " is-" + kind : ""); }
     function currentWidget () { return widgets.find(x => String(x.publicKey ?? x.PublicKey) === selectedKey); }
@@ -33,7 +35,7 @@
         const shown = items.filter(x => (!query || [ x.name, x.key, x.description ].some(v => String(v || "").toLowerCase().includes(query))) && (filter === "all" || (filter === "active" ? x.active : !x.active)));
         $("riTotalCount").textContent = String(items.length); $("riActiveCount").textContent = String(items.filter(x => x.active).length);
         if (!shown.length) { tbody.innerHTML = `<tr><td colspan="5" class="ri-empty">${ items.length ? "No recommendations match your search." : "No recommendations yet. Add the first recommendation item." }</td></tr>`; return; }
-        tbody.innerHTML = shown.map(x => `<tr><td><span class="ri-item-name">${ esc(x.name) }</span><span class="ri-item-sub">Recommendation outcome</span></td><td><code class="ri-key">${ esc(x.key) }</code></td><td>${ esc(x.description || "—") }</td><td><span class="ri-badge${ x.active ? "" : " inactive" }">${ x.active ? "● Active" : "Inactive" }</span></td><td><div class="ri-row-actions"><button class="ri-button" type="button" data-edit="${ esc(x.id) }">Edit</button><button class="ri-button" type="button" data-toggle="${ esc(x.id) }">${ x.active ? "Deactivate" : "Activate" }</button></div></td></tr>`).join("");
+        tbody.innerHTML = shown.map(x => `<tr><td><button type="button" class="ri-item-name ri-item-link" data-edit="${ esc(x.id) }">${ esc(x.name) }</button><span class="ri-item-sub">Recommendation outcome</span></td><td><code class="ri-key">${ esc(x.key) }</code></td><td>${ esc(optionalText(x.description) || "—") }</td><td><span class="ri-badge${ x.active ? "" : " inactive" }">${ x.active ? "● Active" : "Inactive" }</span></td><td><div class="ri-row-actions"><button class="ri-button" type="button" data-edit="${ esc(x.id) }">Edit</button><button class="ri-button" type="button" data-toggle="${ esc(x.id) }">${ x.active ? "Deactivate" : "Activate" }</button></div></td></tr>`).join("");
     }
     async function loadItems () {
         const widget = currentWidget();
@@ -89,7 +91,7 @@
     async function saveSnapshot (nextItems) {
         if (!selectedKey) throw new Error("Select a widget first.");
         if (busy) return;
-        busy = true; $("riSave").disabled = true;
+        busy = true; $("riSave").disabled = true; select.disabled = true; $("riAddButton").disabled = true;
         try {
             const data = await read(await fetch(`${ apiBase }/widgets/${ encodeURIComponent(selectedKey) }/draft/recommendations`, { method: "PUT", headers: headers(true), credentials: "same-origin", body: JSON.stringify({ items: nextItems.map(x => ({ name: x.name, key: x.key, description: x.description || "", imageUrl: x.imageUrl || null, url: x.url || null, ctaText: x.ctaText || null, active: !!x.active })) }) }));
             versionNumber = data.versionNumber || versionNumber;
@@ -102,15 +104,19 @@
             const widget = currentWidget(); if (widget) { widget.draftVersionNumber = versionNumber; widget.hasDraft = true; }
             AskPearlsWidgetVersion.update("riWidgetVersion", widget);
             message(`Draft v${ versionNumber } saved. The live version is unchanged until you publish it.`, "success");
-        } finally { busy = false; $("riSave").disabled = false; }
+        } finally { busy = false; $("riSave").disabled = false; select.disabled = !widgets.length; $("riAddButton").disabled = !selectedKey; }
     }
     function openModal (item) {
         editingId = item?.id ?? null; $("riModalTitle").textContent = item ? "Edit Recommendation" : "Add Recommendation";
-        $("riName").value = item?.name || ""; $("riKey").value = item?.key || ""; $("riDescription").value = item?.description || "";
+        $("riName").value = item?.name || ""; $("riKey").value = item?.key || ""; $("riDescription").value = optionalText(item?.description);
         $("riKey").readOnly = !!item;
         $("riKey").title = item ? "The identifier cannot be changed after creation." : "";
         $("riSave").textContent = item ? "Update Recommendation" : "Save Recommendation";
-        $("riImageUrl").value = item?.imageUrl || ""; $("riUrl").value = item?.url || ""; $("riCtaText").value = item?.ctaText || ""; $("riActive").checked = item ? !!item.active : true;
+        $("riImageUrl").value = optionalText(item?.imageUrl); $("riUrl").value = optionalText(item?.url); $("riCtaText").value = optionalText(item?.ctaText); $("riActive").checked = item ? !!item.active : true;
+        for (const id of ["riDescription", "riImageUrl", "riUrl", "riCtaText"]) {
+            $(id).required = !item;
+            root.querySelector(`[data-required-for="${id}"]`).hidden = !!item;
+        }
         $("riFormError").textContent = ""; modal.hidden = false; $("riName").focus();
     }
     function closeModal () { modal.hidden = true; editingId = null; $("riKey").readOnly = false; }
@@ -126,6 +132,13 @@
             description: $("riDescription").value.trim(), imageUrl: $("riImageUrl").value.trim(),
             url: $("riUrl").value.trim(), ctaText: $("riCtaText").value.trim(), active: $("riActive").checked
         };
+        for (const field of ["description", "imageUrl", "url", "ctaText"]) item[field] = optionalText(item[field]);
+        if (!item.name || item.name === "0" || (!existing && ![item.description, item.imageUrl, item.url, item.ctaText].every(Boolean))) {
+            $("riFormError").textContent = "Enter all required recommendation fields."; return;
+        }
+        if ([item.imageUrl, item.url].some(v => v && !validUrl(v))) {
+            $("riFormError").textContent = "Enter valid HTTP or HTTPS URLs."; return;
+        }
         if (items.some(x => x.id !== item.id && x.key.toLowerCase() === item.key.toLowerCase())) {
             $("riFormError").textContent = "This identifier already exists in the selected widget."; return;
         }
@@ -134,7 +147,8 @@
     });
     tbody.addEventListener("click", async e => {
         const edit = e.target.closest("[data-edit]"), toggle = e.target.closest("[data-toggle]");
-        if (edit) openModal(items.find(x => x.id === edit.dataset.edit));
+        if (busy) return;
+        if (edit) { const item = items.find(x => x.id === edit.dataset.edit); if (item) openModal(item); }
         if (toggle) { const id = toggle.dataset.toggle; const next = items.map(x => x.id === id ? { ...x, active: !x.active } : x); try { await saveSnapshot(next); } catch (error) { message(error.message, "error"); } }
     });
     $("riSearch").addEventListener("input", renderTable); $("riStatusFilter").addEventListener("change", renderTable);
