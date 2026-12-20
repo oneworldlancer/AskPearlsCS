@@ -26,9 +26,18 @@ public class Widget_Repository : IWidget_Repository
     public async Task<WidgetOperationResult> GetBrandingPermissionsAsync(string ownerUserTokenId)
     {
         var allowed = _brandingEntitlement is not null && await _brandingEntitlement.CanUseWhiteLabelAsync(ownerUserTokenId);
-        return Ok(new { success = true, customColors = true, customFonts = true, widgetTitleAndDescription = true,
-            companyName = allowed, companyLogo = allowed, customAssistantIcon = allowed,
-            customFooterText = allowed, removeAskPearlsBranding = allowed });
+        return Ok(new
+        {
+            success = true,
+            customColors = true,
+            customFonts = true,
+            widgetTitleAndDescription = true,
+            companyName = allowed,
+            companyLogo = allowed,
+            customAssistantIcon = allowed,
+            customFooterText = allowed,
+            removeAskPearlsBranding = allowed
+        });
     }
 
     public async Task<WidgetOperationResult> GetEffectivePublishedDesignAsync(string publicKey)
@@ -43,8 +52,13 @@ public class Widget_Repository : IWidget_Repository
             return Conflict(new { success = false, message = "Published design is invalid." });
         var design = JsonSerializer.Deserialize<WidgetDesignDraftRequest>(version.WidgetConfigurationJson!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         var allowed = _brandingEntitlement is not null && await _brandingEntitlement.CanUseWhiteLabelAsync(widget.OwnerUserTokenId ?? "");
-        return Ok(new { success = true, versionNumber = version.WidgetVersionNumber,
-            configuration = WidgetBrandingPolicy.Effective(design, allowed), whiteLabelAllowed = allowed });
+        return Ok(new
+        {
+            success = true,
+            versionNumber = version.WidgetVersionNumber,
+            configuration = WidgetBrandingPolicy.Effective(design, allowed),
+            whiteLabelAllowed = allowed
+        });
     }
 
     public async Task<Widget?> GetPublishedWidgetAsync(string publicKey)
@@ -957,11 +971,11 @@ public class Widget_Repository : IWidget_Repository
             !await _brandingEntitlement.CanUseWhiteLabelAsync(ownerUserTokenId)))
             errors.Add("The current subscription does not permit the selected branding.");
         var verified = await (from map in _dbContext.AskpearlsPortalUserWebsiteWidgetDomainMapLists
-            join domain in _dbContext.AskpearlsPortalUserAccountDomainLists on map.DomainTokenId equals domain.DomainTokenId
-            where map.OwnerUserTokenId == ownerUserTokenId && map.WidgetPublicKey == publicKey &&
-                map.IsActive == true && map.IsVisible == true && domain.OwnerUserTokenId == ownerUserTokenId &&
-                domain.IsActive == true && domain.IsVisible == true && domain.VerificationStatus == "verified"
-            select domain.DomainTokenId).AnyAsync();
+                              join domain in _dbContext.AskpearlsPortalUserAccountDomainLists on map.DomainTokenId equals domain.DomainTokenId
+                              where map.OwnerUserTokenId == ownerUserTokenId && map.WidgetPublicKey == publicKey &&
+                                  map.IsActive == true && map.IsVisible == true && domain.OwnerUserTokenId == ownerUserTokenId &&
+                                  domain.IsActive == true && domain.IsVisible == true && domain.VerificationStatus == "verified"
+                              select domain.DomainTokenId).AnyAsync();
         if (!verified) errors.Add("Verify at least one allowed domain.");
         var token = draft.WidgetVersionTokenId;
         if (!Present(token)) return Conflict(new { success = false, message = "Draft version token is missing." });
@@ -1003,11 +1017,11 @@ public class Widget_Repository : IWidget_Repository
                 errors.Add($"Rule '{rule.DecisionRuleCode}' references a missing question or answer.");
         }
         var scoring = await new WidgetDraftVersionManager(_dbContext).ConfigurationScores(ownerUserTokenId, publicKey, widget.WidgetTokenId, token).AsNoTracking().Where(x => x.IsActive == true && x.IsVisible == true).ToListAsync();
-        var pairs = (from q in questions from a in answers where a.WidgetQuestionTokenId == q.WidgetQuestionTokenId select (Q:q.WidgetQuestionKey, A:a.WidgetAnswerKey)).ToList();
+        var pairs = (from q in questions from a in answers where a.WidgetQuestionTokenId == q.WidgetQuestionTokenId select (Q: q.WidgetQuestionKey, A: a.WidgetAnswerKey)).ToList();
         if (scoring.Count == 0) errors.Add("Save scoring allocations before publishing.");
-        if (scoring.GroupBy(x => (x.WidgetQuestionKey,x.WidgetAnswerKey,x.RecommendationKey)).Any(g => g.Count() > 1)) errors.Add("Duplicate scoring allocations exist.");
+        if (scoring.GroupBy(x => (x.WidgetQuestionKey, x.WidgetAnswerKey, x.RecommendationKey)).Any(g => g.Count() > 1)) errors.Add("Duplicate scoring allocations exist.");
         foreach (var score in scoring)
-            if (score.AllocatedPoints is null or < 0 or > 50 || !pairs.Contains((score.WidgetQuestionKey,score.WidgetAnswerKey)) || !recommendationKeys.Contains(score.RecommendationKey ?? "") || (score.AllocatedPoints > 0 && !rules.Any(r => r.WidgetQuestionKey == score.WidgetQuestionKey && r.WidgetAnswerKey == score.WidgetAnswerKey && r.RecommendationKey == score.RecommendationKey)))
+            if (score.AllocatedPoints is null or < 0 or > 50 || !pairs.Contains((score.WidgetQuestionKey, score.WidgetAnswerKey)) || !recommendationKeys.Contains(score.RecommendationKey ?? "") || (score.AllocatedPoints > 0 && !rules.Any(r => r.WidgetQuestionKey == score.WidgetQuestionKey && r.WidgetAnswerKey == score.WidgetAnswerKey && r.RecommendationKey == score.RecommendationKey)))
                 errors.Add("Scoring contains invalid or unmatched allocations.");
         foreach (var pair in pairs)
             if (scoring.Where(x => x.WidgetQuestionKey == pair.Q && x.WidgetAnswerKey == pair.A).Sum(x => x.AllocatedPoints ?? 0) != 50) errors.Add($"Answer '{pair.Q}/{pair.A}' must allocate exactly 50 points.");
@@ -1264,7 +1278,7 @@ public class Widget_Repository : IWidget_Repository
         var existingRules = await _dbContext.AskpearlsPortalUserWebsiteWidgetDecisionRuleLists.Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widget.WidgetTokenId && x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsVisible == true).ToListAsync();
         foreach (var group in existingRules.GroupBy(x => x.DecisionRuleTokenId))
         {
-            var matches = group.Select(r => (Rule:r, Answer:answerRows.SingleOrDefault(a => a.WidgetQuestionKey == r.WidgetQuestionKey && a.WidgetAnswerKey == r.WidgetAnswerKey && a.WidgetAnswerText == r.WidgetAnswerValue))).ToList();
+            var matches = group.Select(r => (Rule: r, Answer: answerRows.SingleOrDefault(a => a.WidgetQuestionKey == r.WidgetQuestionKey && a.WidgetAnswerKey == r.WidgetAnswerKey && a.WidgetAnswerText == r.WidgetAnswerValue))).ToList();
             if (matches.Any(x => x.Answer is null)) { foreach (var r in group) { r.IsActive = false; r.ActiveStatus = "inactive"; } }
             else foreach (var m in matches) { m.Rule.WidgetQuestionTokenId = m.Answer!.WidgetQuestionTokenId; m.Rule.WidgetAnswerTokenId = m.Answer.WidgetAnswerTokenId; }
         }
