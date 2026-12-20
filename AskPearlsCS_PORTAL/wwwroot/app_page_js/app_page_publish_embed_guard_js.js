@@ -10,18 +10,28 @@
     if (!select || !button || !reason || !domains) return;
     root.dataset.peGuardInitialized = 'true';
     const list = document.createElement('ul');
+    list.className = 'pe-readiness-errors';
     list.hidden = true;
-    reason.setAttribute('aria-live', 'polite');
+
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.className = 'btn btn-sm btn-outline-secondary ms-auto flex-shrink-0';
+    retry.className = 'btn btn-sm btn-outline-secondary pe-readiness-retry';
     retry.textContent = 'Check publishing readiness';
+
     const readinessRow = document.createElement('div');
-    readinessRow.className = 'd-flex align-items-center justify-content-between flex-wrap gap-3 mb-3';
+    readinessRow.className = 'pe-card pe-readiness-panel';
+
+    const content = document.createElement('div');
+    content.className = 'pe-readiness-content';
+    content.setAttribute('role', 'status');
+    content.setAttribute('aria-live', 'polite');
+    content.setAttribute('aria-atomic', 'true');
+
     reason.insertAdjacentElement('beforebegin', readinessRow);
-    reason.classList.add('mb-0', 'flex-grow-1');
-    readinessRow.append(reason, retry);
-    readinessRow.insertAdjacentElement('afterend', list);
+    reason.removeAttribute('role');
+    reason.removeAttribute('aria-live');
+    content.append(reason, list);
+    readinessRow.append(content, retry);
     let sequence = 0, eligible = false, checkedKey = '', timer, controller;
     const canCheck = () => !!select.value && root.dataset.peSelectedKey === select.value && root.dataset.peHasDraft === 'true' && root.dataset.peBusy === 'false';
     function show(message, allowed, errors = []) {

@@ -45,3 +45,61 @@
         justify-content: flex-start;
     }
 }
+
+/* Publishing readiness: message and requirements share one responsive card. */
+.ap-page.publish-embed-page > .pe-readiness-panel {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    width: 100%;
+    min-width: 0;
+    padding: 16px 20px;
+    margin: 0 0 20px;
+    border-radius: 14px;
+}
+.ap-page.publish-embed-page .pe-readiness-content {
+    flex: 1 1 320px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.ap-page.publish-embed-page .pe-readiness-panel .pe-publish-reason {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+.ap-page.publish-embed-page .pe-readiness-errors {
+    list-style: disc outside;
+    margin: 6px 0 0;
+    padding: 0 0 0 20px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ap-text, var(--bs-body-color, #17212b));
+}
+.ap-page.publish-embed-page .pe-readiness-errors[hidden] {
+    display: none !important;
+}
+.ap-page.publish-embed-page .pe-readiness-errors li + li {
+    margin-top: 4px;
+}
+.ap-page.publish-embed-page .pe-readiness-retry {
+    flex: 0 0 auto;
+    margin: 0 0 0 auto;
+    max-width: 100%;
+    min-height: 38px;
+    white-space: normal;
+}
+@media (max-width: 575.98px) {
+    .ap-page.publish-embed-page > .pe-readiness-panel {
+        padding: 14px;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .ap-page.publish-embed-page .pe-readiness-content,
+    .ap-page.publish-embed-page .pe-readiness-retry {
+        flex: 1 1 100%;
+        margin-inline-start: 0;
+    }
+}
