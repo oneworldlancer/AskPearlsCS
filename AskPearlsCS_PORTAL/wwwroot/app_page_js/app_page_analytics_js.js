@@ -6,10 +6,10 @@
     const $ = id => root.querySelector('#' + id);
     const num = v => Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0;
     const fmt = v => num(v).toLocaleString();
-    const pct = v => num(v).toFixed(1) + '%';
+    const pct = (v, decimals=1) => num(v).toFixed(decimals) + '%';
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const width = (n,d) => d > 0 ? Math.min(100,100*num(n)/d) : 0;
-    let data = null, sequence = 0, controller, toastTimer;
+    let data = null, sequence = 0, controller, toastTimer, activityPage = 1;
     function toast(message) {
         const el = $('anToast'); if (!el) return;
         el.textContent = message; el.classList.add('is-visible');
@@ -19,8 +19,8 @@
     function trend(n,p) { n=num(n); p=num(p); if (!p) return n ? 'New' : '0%'; const d=(n-p)/p*100; return (d>=0?'↗ ':'↘ ')+Math.abs(d).toFixed(1)+'%'; }
     function kpis() {
         const t=data.totals,p=data.previous;
-        for (const [id,key] of [['anViews','views'],['anInteractions','interactions'],['anRecommendations','recommendations'],['anCompletion','completionRate']]) {
-            changeText(id,key==='completionRate'?pct(t[key]):fmt(t[key]));
+        for (const [id,key] of [['anViews','views'],['anInteractions','interactions'],['anRecommendations','recommendations'],['anCompletion','completionRate'],['anCtaClicks','ctaClicks'],['anRecommendationCtr','recommendationCtr']]) {
+            changeText(id,key==='completionRate'?pct(t[key]):key==='recommendationCtr'?pct(t[key],2):fmt(t[key]));
             const el=$(id)?.closest('.an-kpi-card')?.querySelector('.an-kpi-foot span:first-child');
             if(el) el.textContent=trend(t[key],p[key]);
         }
@@ -29,7 +29,7 @@
         const body=$('anWidgetTableBody'); body.replaceChildren();
         for(const w of data.widgets) {
             const tr=document.createElement('tr');
-            tr.innerHTML=`<td><div class="an-widget-name"><span class="an-widget-avatar"><i class="bi bi-grid"></i></span><span><strong>${esc(w.name)}</strong><small>${esc(w.publicKey)}</small></span></div></td><td>${fmt(w.views)}</td><td>${fmt(w.interactions)}</td><td class="an-completion-cell"><div class="an-progress-row"><div class="an-progress-track"><div class="an-progress-fill" style="width:${Math.min(100,num(w.completionRate))}%"></div></div><strong>${pct(w.completionRate)}</strong></div></td><td>${fmt(w.recommendations)}</td><td><span class="an-status ${String(w.status).toLowerCase()==='published'?'':'is-draft'}">${esc(w.status)}</span></td>`;
+            tr.innerHTML=`<td><div class="an-widget-name"><span class="an-widget-avatar"><i class="bi bi-grid"></i></span><span><strong>${esc(w.name)}</strong><small>${esc(w.publicKey)}</small></span></div></td><td>${fmt(w.views)}</td><td>${fmt(w.interactions)}</td><td class="an-completion-cell"><div class="an-progress-row"><div class="an-progress-track"><div class="an-progress-fill" style="width:${Math.min(100,num(w.completionRate))}%"></div></div><strong>${pct(w.completionRate)}</strong></div></td><td>${fmt(w.recommendations)}</td><td>${fmt(w.ctaClicks)}</td><td>${pct(w.recommendationCtr,2)}</td><td><span class="an-status ${String(w.status).toLowerCase()==='published'?'':'is-draft'}">${esc(w.status)}</span></td>`;
             body.appendChild(tr);
         }
         changeText('anWidgetCount',data.widgets.length+' widget'+(data.widgets.length===1?'':'s'));
@@ -49,19 +49,27 @@
             row.innerHTML=`<span class="an-activity-icon an-event-${type}"><i class="bi ${icons[type]}"></i></span><div class="an-activity-copy"><strong>${esc(e.title)}</strong><p>${esc(e.detail)}</p></div><div class="an-activity-meta"><time datetime="${esc(e.occurredAtUtc)}">${esc(localTime(e.occurredAtUtc))}</time><span class="an-activity-type">${esc(e.type)}</span></div>`;
             list.appendChild(row);
         }
-        changeText('anActivityCount',data.activities.length+' event'+(data.activities.length===1?'':'s'));
+        const total=num(data.activityTotalCount), pages=num(data.activityTotalPages);
+        activityPage=num(data.activityPage)||1;
+        const start=total?(activityPage-1)*num(data.activityPageSize)+1:0;
+        const end=total?start+data.activities.length-1:0;
+        changeText('anActivityCount',fmt(total)+' event'+(total===1?'':'s'));
+        changeText('anActivityRange',total?'Showing '+fmt(start)+'–'+fmt(end)+' of '+fmt(total):'No events');
+        changeText('anActivityPageLabel',pages?'Page '+activityPage+' of '+pages:'Page 0 of 0');
+        $('anActivityFirst').disabled=$('anActivityPrev').disabled=activityPage<=1;
+        $('anActivityNext').disabled=$('anActivityLast').disabled=activityPage>=pages;
         $('anActivityEmpty').hidden=data.activities.length>0;
     }
     function funnel() {
         const t=data.totals, host=$('anFunnel'); host.replaceChildren();
-        const stages=[['Widget views',t.views,'one'],['Started',t.started,'two'],['Completed',t.completed,'three'],['Recommendation shown',t.recommendations,'four']];
-        const base=Math.max(num(t.views),num(t.started),num(t.completed),num(t.recommendations));
+        const stages=[['Widget views',t.views,'one'],['Sessions created',t.started,'two'],['Completed',t.completed,'three'],['Recommendation shown',t.recommendations,'four'],['CTA clicks',t.ctaClicks,'five']];
+        const base=Math.max(num(t.views),num(t.started),num(t.completed),num(t.recommendations),num(t.ctaClicks));
         for(const [label,n,cls] of stages) {
             const div=document.createElement('div'); div.className='an-funnel-row';
             div.innerHTML=`<div class="an-funnel-label"><span>${label}</span><strong>${fmt(n)}</strong></div><div class="an-funnel-track"><div class="an-funnel-fill an-fill-${cls}" style="width:${width(n,base)}%"></div></div>`;
             host.appendChild(div);
         }
-        const note=document.createElement('p'); note.className='an-funnel-note'; note.textContent='Views currently count recorded sessions. Recommendations count display events; bars compare counts, not conversion rates.'; host.appendChild(note);
+        const note=document.createElement('p'); note.className='an-funnel-note'; note.textContent='Views and sessions created count recorded sessions. Completion rate uses recorded sessions. CTA clicks and recommendations count events, not unique visitors. CTR is clicks ÷ recommendation displays.'; host.appendChild(note);
     }
     function chart() {
         const svg=$('anPerformanceChart'); svg.replaceChildren();
@@ -86,27 +94,33 @@
     }
     async function refresh() {
         const id=++sequence; controller?.abort(); controller=new AbortController(); data=null;
+        for(const id of ['anActivityFirst','anActivityPrev','anActivityNext','anActivityLast']) $(id).disabled=true;
         const exportBtn=$('anExportBtn'); if(exportBtn)exportBtn.disabled=true;
-        const qs=new URLSearchParams({days:$('anDateRange').value,widget:$('anWidget').value,activityType:$('anActivityType').value});
+        const qs=new URLSearchParams({days:$('anDateRange').value,widget:$('anWidget').value,activityType:$('anActivityType').value,activityPage:String(activityPage),activityPageSize:$('anActivityPageSize').value});
         try {
             const res=await fetch('/Analytics/Api/dashboard?'+qs,{credentials:'same-origin',headers:{Accept:'application/json'},signal:controller.signal});
             if(!res.ok)throw Error('Unable to load analytics ('+res.status+').');
             const json=await res.json(); if(id!==sequence||!root.isConnected)return;
-            if(!json.totals||!json.previous||!Array.isArray(json.widgets)||!Array.isArray(json.activities))throw Error('Invalid analytics response.');
+            if(!json.totals||!json.previous||!Array.isArray(json.widgets)||!Array.isArray(json.activities)||!Number.isInteger(json.activityTotalCount)||!Number.isInteger(json.activityPage)||!Number.isInteger(json.activityPageSize)||!Number.isInteger(json.activityTotalPages)||!Number.isFinite(json.totals.ctaClicks)||!Number.isFinite(json.totals.recommendationCtr))throw Error('Invalid analytics response.');
             data=json;
             const select=$('anWidget'); if(select.value==='all') {select.replaceChildren(new Option('All widgets','all'));for(const w of data.widgets)select.appendChild(new Option(w.name,w.publicKey));}
             root.querySelector('.an-demo-label')?.remove();root.querySelector('.an-funnel-note')?.remove();
             kpis();widgets();activities();funnel();chart();if(exportBtn)exportBtn.disabled=false;
         } catch(e) {if(id===sequence&&e.name!=='AbortError'){data=null;toast(e.message);}}
     }
-    ['anDateRange','anWidget','anActivityType'].forEach(id=>$(id)?.addEventListener('change',refresh));
-    $('anResetFilters')?.addEventListener('click',()=>{$('anDateRange').value='30';$('anWidget').value='all';$('anActivityType').value='all';refresh();});
+    ['anDateRange','anWidget','anActivityType','anActivityPageSize'].forEach(id=>$(id)?.addEventListener('change',()=>{activityPage=1;refresh();}));
+    $('anActivityFirst').addEventListener('click',()=>{if(data&&activityPage>1){activityPage=1;refresh();}});
+    $('anActivityPrev').addEventListener('click',()=>{if(data&&activityPage>1){activityPage--;refresh();}});
+    $('anActivityNext').addEventListener('click',()=>{if(data&&activityPage<data.activityTotalPages){activityPage++;refresh();}});
+    $('anActivityLast').addEventListener('click',()=>{if(data&&activityPage<data.activityTotalPages){activityPage=data.activityTotalPages;refresh();}});
+    $('anResetFilters')?.addEventListener('click',()=>{$('anDateRange').value='30';$('anWidget').value='all';$('anActivityType').value='all';$('anActivityPageSize').value='10';activityPage=1;refresh();});
     $('anExportBtn')?.addEventListener('click',()=>{
         if(!data)return toast('Analytics have not loaded.');
-        const rows=[['Widget','Views','Interactions','Started sessions','Completed sessions','Completion rate (%)','Recommendations','Status'],...data.widgets.map(w=>[w.name,w.views,w.interactions,w.started,w.completed,w.completionRate,w.recommendations,w.status])];
+        const rows=[['Widget','Views','Interactions','Started sessions','Completed sessions','Completion rate (%)','Recommendations','CTA clicks','Recommendation CTR (%)','Status'],...data.widgets.map(w=>[w.name,w.views,w.interactions,w.started,w.completed,w.completionRate,w.recommendations,w.ctaClicks,w.recommendationCtr,w.status])];
         const cell=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s]*[=+\-@\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
         const csv=rows.map(r=>r.map(cell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
         const a=document.createElement('a');a.href=url;a.download='askpearls-analytics.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     $('anWidget').replaceChildren(new Option('All widgets','all'));refresh();
 })();
+

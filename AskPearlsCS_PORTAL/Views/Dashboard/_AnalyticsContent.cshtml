@@ -46,6 +46,10 @@
                 <option value="completed">Completed</option>
                 <option value="published">Published</option>
                 <option value="recommended">Recommendation shown</option>
+                <option value="interaction">All interactions</option>
+                <option value="answered">Question answered</option>
+                <option value="clicked">Recommendation clicked</option>
+                <option value="system">System events</option>
             </select>
         </div>
         <button type="button" class="an-btn-outline an-reset-filter" id="anResetFilters">
@@ -60,9 +64,9 @@
                 <span>Widget views</span>
                 <span class="an-kpi-icon an-icon-green"><i class="bi bi-eye"></i></span>
             </div>
-            <strong id="anViews">12,840</strong>
+            <strong id="anViews">—</strong>
             <div class="an-kpi-foot">
-                <span class="an-trend-up"><i class="bi bi-arrow-up-right"></i> 12.8%</span>
+                <span class="an-trend-up">—</span>
                 <span>vs. previous period</span>
             </div>
         </article>
@@ -71,9 +75,9 @@
                 <span>Interactions</span>
                 <span class="an-kpi-icon an-icon-blue"><i class="bi bi-mouse"></i></span>
             </div>
-            <strong id="anInteractions">4,620</strong>
+            <strong id="anInteractions">—</strong>
             <div class="an-kpi-foot">
-                <span class="an-trend-up"><i class="bi bi-arrow-up-right"></i> 8.4%</span>
+                <span class="an-trend-up">—</span>
                 <span>vs. previous period</span>
             </div>
         </article>
@@ -82,9 +86,9 @@
                 <span>Completion rate</span>
                 <span class="an-kpi-icon an-icon-purple"><i class="bi bi-check2-circle"></i></span>
             </div>
-            <strong id="anCompletion">68.4%</strong>
+            <strong id="anCompletion">—</strong>
             <div class="an-kpi-foot">
-                <span class="an-trend-up"><i class="bi bi-arrow-up-right"></i> 4.2%</span>
+                <span class="an-trend-up">—</span>
                 <span>vs. previous period</span>
             </div>
         </article>
@@ -93,11 +97,27 @@
                 <span>Recommendations</span>
                 <span class="an-kpi-icon an-icon-orange"><i class="bi bi-stars"></i></span>
             </div>
-            <strong id="anRecommendations">2,175</strong>
+            <strong id="anRecommendations">—</strong>
             <div class="an-kpi-foot">
-                <span class="an-kpi-neutral"><i class="bi bi-dash"></i> 0.6%</span>
+                <span class="an-kpi-neutral">—</span>
                 <span>vs. previous period</span>
             </div>
+        </article>
+        <article class="an-kpi-card">
+            <div class="an-kpi-top">
+                <span>CTA clicks</span>
+                <span class="an-kpi-icon an-icon-blue"><i class="bi bi-cursor"></i></span>
+            </div>
+            <strong id="anCtaClicks">—</strong>
+            <div class="an-kpi-foot"><span class="an-trend-up">—</span><span>vs. previous period</span></div>
+        </article>
+        <article class="an-kpi-card" title="CTA click events divided by recommendation display events, multiplied by 100. Repeat clicks count.">
+            <div class="an-kpi-top">
+                <span>Recommendation CTR</span>
+                <span class="an-kpi-icon an-icon-green"><i class="bi bi-percent"></i></span>
+            </div>
+            <strong id="anRecommendationCtr">—</strong>
+            <div class="an-kpi-foot"><span class="an-trend-up">—</span><span>vs. previous period</span></div>
         </article>
     </div>
 
@@ -109,7 +129,7 @@
                     <h5>Widget performance</h5>
                     <p>Views and interactions over the selected period.</p>
                 </div>
-                <span class="an-demo-label"><i class="bi bi-circle-fill"></i> Demo data</span>
+                
             </div>
             <div class="an-chart-legend">
                 <span><i class="an-legend-dot an-dot-views"></i> Views</span>
@@ -118,7 +138,7 @@
             <div class="an-chart-wrap">
                 <svg id="anPerformanceChart" class="an-chart"
                      viewBox="0 0 680 260" role="img"
-                     aria-label="Illustrative chart of widget views and interactions">
+                     aria-label="Widget views and interactions">
                 </svg>
             </div>
         </section>
@@ -131,28 +151,7 @@
                 </div>
                 <i class="bi bi-filter-circle"></i>
             </div>
-            <div class="an-funnel" id="anFunnel">
-                <div class="an-funnel-row">
-                    <div class="an-funnel-label"><span>Widget views</span><strong>12,840</strong></div>
-                    <div class="an-funnel-track"><div class="an-funnel-fill an-fill-one" style="width:100%"></div></div>
-                </div>
-                <div class="an-funnel-row">
-                    <div class="an-funnel-label"><span>Started</span><strong>7,310</strong></div>
-                    <div class="an-funnel-track"><div class="an-funnel-fill an-fill-two" style="width:56.9%"></div></div>
-                </div>
-                <div class="an-funnel-row">
-                    <div class="an-funnel-label"><span>Completed</span><strong>5,000</strong></div>
-                    <div class="an-funnel-track"><div class="an-funnel-fill an-fill-three" style="width:38.9%"></div></div>
-                </div>
-                <div class="an-funnel-row">
-                    <div class="an-funnel-label"><span>Recommendation shown</span><strong>2,175</strong></div>
-                    <div class="an-funnel-track"><div class="an-funnel-fill an-fill-four" style="width:16.9%"></div></div>
-                </div>
-                <div class="an-funnel-note">
-                    <i class="bi bi-info-circle"></i>
-                    Illustrative values for the UI prototype.
-                </div>
-            </div>
+            <div class="an-funnel" id="anFunnel"></div>
         </section>
     </div>
 
@@ -163,7 +162,7 @@
                 <h5>Widget comparison</h5>
                 <p>Compare engagement across your widgets.</p>
             </div>
-            <span class="an-table-count" id="anWidgetCount">3 widgets</span>
+            <span class="an-table-count" id="anWidgetCount">—</span>
         </div>
         <div class="an-table-scroll">
             <table class="an-table">
@@ -174,6 +173,8 @@
                         <th>Interactions</th>
                         <th>Completion rate</th>
                         <th>Recommendations</th>
+                        <th>CTA clicks</th>
+                        <th>CTR</th>
                         <th>Status</th>
                     </tr>
                 </thead>
@@ -194,7 +195,7 @@
                 <h5>Recent activity</h5>
                 <p>Recent events across your recommendation widgets.</p>
             </div>
-            <span class="an-table-count" id="anActivityCount">6 events</span>
+            <span class="an-table-count" id="anActivityCount">—</span>
         </div>
 
         <div class="an-activity-list" id="anActivityList"></div>
@@ -203,12 +204,32 @@
             <strong>No activity found</strong>
             <span>Try selecting a different activity type.</span>
         </div>
+        <nav class="an-activity-pagination" aria-label="Activity pagination">
+            <div class="an-page-size">
+                <label for="anActivityPageSize">Events per page</label>
+                <select id="anActivityPageSize">
+                    <option value="10" selected>10</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
+            <span id="anActivityRange" aria-live="polite">—</span>
+            <div class="an-page-controls">
+                <button type="button" class="an-btn-outline" id="anActivityFirst" aria-label="First page" disabled><i class="bi bi-chevron-double-left"></i></button>
+                <button type="button" class="an-btn-outline" id="anActivityPrev" aria-label="Previous page" disabled><i class="bi bi-chevron-left"></i></button>
+                <span id="anActivityPageLabel" aria-live="polite">Page 1</span>
+                <button type="button" class="an-btn-outline" id="anActivityNext" aria-label="Next page" disabled><i class="bi bi-chevron-right"></i></button>
+                <button type="button" class="an-btn-outline" id="anActivityLast" aria-label="Last page" disabled><i class="bi bi-chevron-double-right"></i></button>
+            </div>
+        </nav>
     </section>
 
     <div class="an-toast" id="anToast" role="status" aria-live="polite"></div>
 </div>
 
-<link href="~/app_page_css/app_page_analytics_css.css" rel="stylesheet" />
+<link href="~/app_page_css/app_page_analytics_css.css" rel="stylesheet" asp-append-version="true" />
 
-<script src="~/app_page_js/app_page_analytics_js.js" />
+<script src="~/app_page_js/app_page_analytics_js.js" asp-append-version="true"></script>
+
 

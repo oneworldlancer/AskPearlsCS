@@ -1023,8 +1023,8 @@ body[data-theme="dark"] .analytics-page .an-activity-row:hover {
    ============================================ */
 
 /* Desktop: center numeric columns */
-.analytics-page .an-table th:nth-child(n+2):nth-child(-n+5),
-.analytics-page .an-table td:nth-child(n+2):nth-child(-n+5) {
+.analytics-page .an-table th:nth-child(n+2):nth-child(-n+7),
+.analytics-page .an-table td:nth-child(n+2):nth-child(-n+7) {
     text-align: center;
 }
 
@@ -1086,7 +1086,7 @@ body[data-theme="dark"] .analytics-page .an-activity-row:hover {
                     background: rgba(13, 168, 139, .05);
                 }
 
-                /* Labels for the four metric cells */
+                /* Labels for the metric cells */
                 .analytics-page .an-table tbody td:nth-child(2)::before {
                     content: "Views";
                 }
@@ -1102,8 +1102,10 @@ body[data-theme="dark"] .analytics-page .an-activity-row:hover {
                 .analytics-page .an-table tbody td:nth-child(5)::before {
                     content: "Recommendations";
                 }
+                .analytics-page .an-table tbody td:nth-child(6)::before { content: "CTA clicks"; }
+                .analytics-page .an-table tbody td:nth-child(7)::before { content: "CTR"; }
 
-                .analytics-page .an-table tbody td:nth-child(n+2):nth-child(-n+5)::before {
+                .analytics-page .an-table tbody td:nth-child(n+2):nth-child(-n+7)::before {
                     display: block;
                     margin-bottom: 8px;
                     font-size: 10px;
@@ -1111,7 +1113,7 @@ body[data-theme="dark"] .analytics-page .an-activity-row:hover {
                     color: var(--ap-muted, #a5bdb3);
                 }
 
-                .analytics-page .an-table tbody td:nth-child(n+2):nth-child(-n+5) {
+                .analytics-page .an-table tbody td:nth-child(n+2):nth-child(-n+7) {
                     align-items: center;
                     text-align: center !important;
                 }
@@ -1165,4 +1167,34 @@ body[data-theme="dark"] .analytics-page .an-activity-row:hover {
     .analytics-page .an-progress-track {
         width: 55px;
     }
+}
+
+
+/* Analytics metrics and activity pagination */
+.analytics-page .an-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.analytics-page .an-kpi-card { display: flex; flex-direction: column; }
+.analytics-page .an-kpi-foot { margin-top: auto; }
+.analytics-page .an-kpi-top { min-height: 37px; }
+.analytics-page .an-fill-five { background: #d99a30; }
+.analytics-page .an-activity-pagination {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 16px 20px; border-top: 1px solid var(--ap-border, var(--bs-border-color, #dce8e4));
+    color: var(--ap-muted, var(--bs-secondary-color, #718096)); font-size: 12px;
+}
+.analytics-page .an-page-size, .analytics-page .an-page-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.analytics-page .an-page-size select {
+    background: var(--ap-input-bg, var(--bs-body-bg, #fff)); color: var(--ap-text, var(--bs-body-color, #17212b));
+    border: 1px solid var(--ap-border, var(--bs-border-color, #dce8e4)); border-radius: 8px; min-height: 36px; padding: 4px 8px;
+}
+.analytics-page .an-page-controls button { min-width: 36px; min-height: 36px; padding: 6px; }
+.analytics-page .an-page-controls button:disabled { opacity: .45; cursor: not-allowed; }
+.analytics-page .an-page-controls button:disabled:hover { color: inherit; border-color: var(--ap-border, var(--bs-border-color, #dce8e4)); }
+.analytics-page #anActivityPageLabel { white-space: nowrap; }
+.analytics-page .an-table { min-width: 920px; }
+@media (max-width: 1199.98px) { .analytics-page .an-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767.98px) { .analytics-page .an-table { min-width: 0; } }
+@media (max-width: 575.98px) {
+    .analytics-page .an-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+    .analytics-page .an-activity-pagination { padding: 12px; justify-content: flex-start; }
+    .analytics-page .an-page-controls { width: 100%; justify-content: center; }
 }
