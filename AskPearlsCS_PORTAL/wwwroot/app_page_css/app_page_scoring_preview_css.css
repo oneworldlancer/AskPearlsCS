@@ -763,3 +763,154 @@ html:not([data-theme="dark"]) .ap-page.sp-page select[id^="spVisitor_"] {
     .sp-page .sp-create-widget-button i {
         line-height: 1;
     }
+
+
+
+/* ==========================================================
+   SCORING & PREVIEW
+   Responsive visitor question layout
+   ========================================================== */
+
+.sp-page #spVisitorAnswers {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    align-items: stretch !important;
+    column-gap: 20px !important;
+    row-gap: 20px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+    /* Override fixed Bootstrap column sizing. */
+
+    .sp-page #spVisitorAnswers > div {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        flex: none !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        gap: 8px !important;
+    }
+
+        /* Question labels may wrap naturally. */
+
+        .sp-page #spVisitorAnswers > div > label {
+            display: block !important;
+            width: 100% !important;
+            margin: 0 !important;
+            line-height: 1.5 !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+            font-weight: 500;
+        }
+
+        /* Keep dropdowns aligned even when question
+   labels contain different numbers of lines. */
+
+        .sp-page #spVisitorAnswers > div > select {
+            display: block !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            height: 42px !important;
+            min-height: 42px !important;
+            margin-top: auto !important;
+            box-sizing: border-box !important;
+        }
+
+
+
+/* ==========================================================
+   SCORING & PREVIEW
+   Configure Answer Allocations - Responsive Alignment
+   ========================================================== */
+
+/* Shared grid for Question / Answer dropdowns
+   and dynamically generated recommendation cards. */
+
+.sp-page .sp-panel-body > .row:has(#spEditQuestion),
+.sp-page #spAllocationEditor {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    align-items: stretch !important;
+    gap: 20px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin-inline: 0 !important;
+    margin-top: 0 !important;
+    padding: 0 !important;
+}
+
+    /* Override the fixed Bootstrap column widths. */
+
+    .sp-page .sp-panel-body > .row:has(#spEditQuestion) > div,
+    .sp-page #spAllocationEditor > div {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: none !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+/* Keep both top dropdowns aligned. */
+
+.sp-page #spEditQuestion,
+.sp-page #spEditAnswer {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    margin-top: auto !important;
+}
+
+/* Equal-width and equal-height recommendation cards. */
+
+.sp-page #spAllocationEditor .sp-allocation-card {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    gap: 6px !important;
+    padding: 16px !important;
+    box-sizing: border-box !important;
+}
+
+    /* Support recommendation names of different lengths. */
+
+    .sp-page #spAllocationEditor .sp-allocation-card label {
+        flex: 1 1 auto !important;
+        margin: 0 0 4px !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+        line-height: 1.5 !important;
+    }
+
+    /* Align all scoring inputs. */
+
+    .sp-page #spAllocationEditor .sp-allocation-card input {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 44px !important;
+        min-height: 44px !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Align matching-condition text. */
+
+    .sp-page #spAllocationEditor .sp-allocation-card small {
+        display: block !important;
+        margin-top: 2px !important;
+        line-height: 1.5 !important;
+    }

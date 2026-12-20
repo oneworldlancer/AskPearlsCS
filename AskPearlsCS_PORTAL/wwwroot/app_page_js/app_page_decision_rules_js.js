@@ -1067,28 +1067,70 @@
     // =====================================================
 
     function updateStats () {
+
+        const activeRules = rules.filter(
+            rule => rule.status === "active"
+        );
+
         $("[data-dr-stat='total']").textContent =
             rules.length;
 
         $("[data-dr-stat='active']").textContent =
-            rules.filter(
-                rule => rule.status === "active"
-            ).length;
+            activeRules.length;
 
         $("[data-dr-stat='draft']").textContent =
             rules.filter(
                 rule => rule.status === "draft"
             ).length;
 
-        const covered = new Set(
-            rules
-                .filter(rule => rule.status === "active")
-                .map(rule => rule.recommendation)
+        const normalizeKey = key =>
+            String(key ?? "").trim().toUpperCase();
+
+        // Available recommendation items
+        const available = new Set(
+            recommendationOptions
+                .map(item => normalizeKey(item.key))
                 .filter(Boolean)
         );
 
-        $("[data-dr-stat='covered']").textContent =
-            covered.size;
+        // Unique recommendations covered by active rules
+        const covered = new Set(
+            activeRules
+                .map(rule => normalizeKey(rule.recommendation))
+                .filter(key => available.has(key))
+        );
+
+        const total = available.size;
+        const count = covered.size;
+
+        const fullCoverage =
+            total > 0 && count === total;
+
+        const percentage = total === 0
+            ? 0
+            : fullCoverage
+                ? 100
+                : Math.min(99, Math.round(count / total * 100));
+
+        const coveredElement =
+            $("[data-dr-stat='covered']");
+
+        coveredElement.textContent =
+            `${ count } / ${ total }`;
+
+        coveredElement.classList.toggle(
+            "text-success",
+            fullCoverage
+        );
+
+        const detail =
+            $("[data-dr-stat='coverage-percentage']");
+
+        if (detail) {
+            detail.textContent = total === 0
+                ? "No recommendations"
+                : `${ percentage }% coverage`;
+        }
     }
 
     function statusMarkup (status) {

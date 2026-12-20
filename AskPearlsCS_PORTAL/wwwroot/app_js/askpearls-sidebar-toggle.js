@@ -1,68 +1,219 @@
 ﻿
 (function () {
-    'use strict';
+    "use strict";
 
     function initAskPearlsSidebar () {
-        const sidebar = document.getElementById('askPearlsSidebar');
-        const toggle = document.querySelector('#askPearlsSidebar')
-            ? document.querySelector('.sidebar-toggle')
-            : null;
-        const backdrop = document.getElementById('apSidebarBackdrop');
+
+        const body = document.body;
+
+        const sidebar =
+            document.getElementById("askPearlsSidebar");
+
+        const toggle =
+            document.querySelector(
+                "body > header.header .sidebar-toggle"
+            );
+
+        const backdrop =
+            document.getElementById("apSidebarBackdrop");
 
         if (!sidebar || !toggle || !backdrop) {
-            console.error('AskPearls sidebar initialization failed:', {
-                sidebarFound: !!sidebar,
-                toggleFound: !!toggle,
-                backdropFound: !!backdrop
-            });
             return;
         }
 
-        const mobileQuery = window.matchMedia('(max-width: 1199.98px)');
+        // Prevent duplicate initialization.
+
+        if (toggle.dataset.apSidebarInitialized === "true") {
+            return;
+        }
+
+        toggle.dataset.apSidebarInitialized = "true";
+
+        const compactQuery =
+            window.matchMedia("(max-width: 1199.98px)");
+
+        function isCompact () {
+            return compactQuery.matches;
+        }
+
+        function isOpen () {
+
+            if (isCompact()) {
+                return body.classList.contains("sidebar-open");
+            }
+
+            return !body.classList.contains("sidebar-hidden");
+        }
+
+        function syncAccessibility () {
+
+            const expanded = isOpen();
+
+            toggle.setAttribute(
+                "aria-controls",
+                "askPearlsSidebar"
+            );
+
+            toggle.setAttribute(
+                "aria-expanded",
+                String(expanded)
+            );
+
+            toggle.setAttribute(
+                "aria-label",
+                expanded ? "Close left menu" : "Open left menu"
+            );
+
+            toggle.title =
+                expanded ? "Close left menu" : "Open left menu";
+
+            backdrop.setAttribute(
+                "aria-hidden",
+                String(!(isCompact() && expanded))
+            );
+        }
 
         function openSidebar () {
-            if (!mobileQuery.matches) return;
 
-            document.body.classList.add('sidebar-open');
-            toggle.setAttribute('aria-expanded', 'true');
-            backdrop.setAttribute('aria-hidden', 'false');
+            if (isCompact()) {
+
+                body.classList.remove("sidebar-hidden");
+                body.classList.add("sidebar-open");
+
+            } else {
+
+                body.classList.remove("sidebar-open");
+                body.classList.remove("sidebar-hidden");
+            }
+
+            syncAccessibility();
         }
 
         function closeSidebar () {
-            document.body.classList.remove('sidebar-open');
-            toggle.setAttribute('aria-expanded', 'false');
-            backdrop.setAttribute('aria-hidden', 'true');
+
+            if (isCompact()) {
+
+                body.classList.remove("sidebar-open");
+
+            } else {
+
+                body.classList.remove("sidebar-open");
+                body.classList.add("sidebar-hidden");
+            }
+
+            syncAccessibility();
         }
 
-        toggle.setAttribute('aria-controls', 'askPearlsSidebar');
-        toggle.setAttribute('aria-expanded', 'false');
+        function toggleSidebar () {
 
-        toggle.addEventListener('click', function (event) {
-            event.preventDefault();
-
-            if (!mobileQuery.matches) return;
-
-            if (document.body.classList.contains('sidebar-open')) {
+            if (isOpen()) {
                 closeSidebar();
             } else {
                 openSidebar();
             }
+        }
+
+        // Capture the toggle click before the older
+        // template and inline sidebar handlers receive it.
+
+        document.addEventListener("click", function (event) {
+
+            if (!toggle.contains(event.target)) {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            toggleSidebar();
+
+        }, true);
+
+        // Close the compact sidebar by clicking the backdrop.
+
+        backdrop.addEventListener("click", function () {
+
+            if (isCompact()) {
+
+                closeSidebar();
+                toggle.focus();
+            }
         });
 
-        backdrop.addEventListener('click', closeSidebar);
+        // Support keyboard dismissal.
 
-        document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape') {
+        document.addEventListener("keydown", function (event) {
+
+            if (
+                event.key === "Escape" &&
+                isCompact() &&
+                isOpen()
+            ) {
+                closeSidebar();
+                toggle.focus();
+            }
+        });
+
+        // Close the mobile sidebar after page navigation.
+
+        sidebar.addEventListener("click", function (event) {
+
+            const link = event.target.closest(
+                ".ap-nav-link[data-page]"
+            );
+
+            if (link && isCompact()) {
                 closeSidebar();
             }
         });
 
-        mobileQuery.addEventListener?.('change', closeSidebar);
+        // Reset sidebar state when crossing the breakpoint.
+
+        function handleBreakpointChange () {
+
+            body.classList.remove("sidebar-open");
+            body.classList.remove("sidebar-hidden");
+
+            syncAccessibility();
+        }
+
+        if (compactQuery.addEventListener) {
+
+            compactQuery.addEventListener(
+                "change",
+                handleBreakpointChange
+            );
+
+        } else {
+
+            compactQuery.addListener(handleBreakpointChange);
+        }
+
+        // Keep ARIA state synchronized if another existing
+        // Portal component closes the sidebar.
+
+        const observer = new MutationObserver(
+            syncAccessibility
+        );
+
+        observer.observe(body, {
+            attributes: true,
+            attributeFilter: [ "class" ]
+        });
+
+        syncAccessibility();
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initAskPearlsSidebar);
+    if (document.readyState === "loading") {
+
+        document.addEventListener(
+            "DOMContentLoaded",
+            initAskPearlsSidebar
+        );
+
     } else {
+
         initAskPearlsSidebar();
     }
+
 })();

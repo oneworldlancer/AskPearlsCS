@@ -1,0 +1,203 @@
+﻿
+/* ==========================================================
+   ASKPEARLS PORTAL RESPONSIVE HEADER
+   Shared by all authenticated Portal pages.
+   Load after the existing unified header styles.
+   ========================================================== */
+
+/* Keep the sidebar toggle visible and non-shrinkable. */
+
+body:has(> #askPearlsSidebar) > header.header
+.header-left > .sidebar-toggle {
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex: 0 0 34px !important;
+    width: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    height: 34px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    cursor: pointer !important;
+    pointer-events: auto !important;
+}
+
+/* ==========================================================
+   TABLET AND SPLIT-SCREEN HEADER
+   ========================================================== */
+
+@media (max-width: 1199.98px) {
+
+    body:has(> #askPearlsSidebar) > header.header {
+        display: grid !important;
+        grid-template-columns: max-content minmax(0, 1fr) max-content !important;
+        align-items: center !important;
+        gap: 12px !important;
+        padding-inline: 14px !important;
+    }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-left {
+            display: flex !important;
+            align-items: center !important;
+            flex: 0 0 auto !important;
+            width: max-content !important;
+            min-width: max-content !important;
+            gap: 12px !important;
+            overflow: visible !important;
+        }
+
+            /* Reserve space for the logo symbol only. */
+
+            body:has(> #askPearlsSidebar) > header.header
+            .header-left > .ap-uniform-brand {
+                display: inline-flex !important;
+                flex: 0 0 44px !important;
+                width: 44px !important;
+                min-width: 44px !important;
+                max-width: 44px !important;
+                height: 44px !important;
+                gap: 0 !important;
+                overflow: visible !important;
+            }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .ap-uniform-brand > img {
+            display: block !important;
+            flex: 0 0 44px !important;
+            width: 44px !important;
+            min-width: 44px !important;
+            max-width: 44px !important;
+            height: 44px !important;
+            object-fit: contain !important;
+        }
+
+        /* Hide wordmark and slogan together. */
+
+        body:has(> #askPearlsSidebar) > header.header
+        .ap-uniform-copy {
+            display: none !important;
+        }
+
+        /* Search consumes only the remaining space. */
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-search-wrap {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .search-form,
+        body:has(> #askPearlsSidebar) > header.header
+        .search-form input {
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+
+        /* Keep the right-side controls visible. */
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-right {
+            flex: 0 0 auto !important;
+            min-width: max-content !important;
+            margin-left: 0 !important;
+        }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-actions-desktop {
+            flex-shrink: 0 !important;
+            gap: 6px !important;
+        }
+
+        /* Show only the user avatar. */
+
+        body:has(> #askPearlsSidebar) > header.header
+        .user-brief {
+            display: none !important;
+        }
+
+    /* Use the AskPearls backdrop instead of two overlays. */
+
+    body:has(> #askPearlsSidebar) > .sidebar-overlay {
+        display: none !important;
+    }
+}
+
+/* ==========================================================
+   SMALL TABLETS
+   ========================================================== */
+
+@media (min-width: 768px) and (max-width: 991.98px) {
+
+    body:has(> #askPearlsSidebar) > header.header
+    .header-actions-desktop > .ap-new-widget-header {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 40px !important;
+        min-width: 40px !important;
+        height: 40px !important;
+        padding: 0 !important;
+    }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-actions-desktop > .ap-new-widget-header > span {
+            display: none !important;
+        }
+}
+
+/* ==========================================================
+   MOBILE HEADER
+   ========================================================== */
+
+@media (max-width: 767.98px) {
+
+    body:has(> #askPearlsSidebar) > header.header {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding-inline: 10px !important;
+    }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-left {
+            flex: 0 0 auto !important;
+            width: max-content !important;
+            min-width: max-content !important;
+            gap: 8px !important;
+        }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-search-wrap {
+            display: none !important;
+        }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-actions-desktop {
+            display: none !important;
+        }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-actions-mobile {
+            display: flex !important;
+            align-items: center !important;
+            flex-shrink: 0 !important;
+            gap: 6px !important;
+        }
+
+        body:has(> #askPearlsSidebar) > header.header
+        .header-right {
+            flex: 0 0 auto !important;
+            margin-left: auto !important;
+        }
+}
