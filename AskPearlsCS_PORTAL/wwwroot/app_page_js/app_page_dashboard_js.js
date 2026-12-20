@@ -28,10 +28,22 @@
         recentError: root.querySelector("#dashboardRecentError"),
         recentRetry: root.querySelector("#dashboardRecentRetry"),
         recentList: root.querySelector("#dashboardRecentList"),
+        recentPager: root.querySelector("#dashboardRecentPager"),
+        recentPageSize: root.querySelector("#dashboardRecentPageSize"),
+        recentRange: root.querySelector("#dashboardRecentRange"),
+        recentPageLabel: root.querySelector("#dashboardRecentPageLabel"),
+        recentFirst: root.querySelector("#dashboardRecentFirst"),
+        recentPrevious: root.querySelector("#dashboardRecentPrevious"),
+        recentNext: root.querySelector("#dashboardRecentNext"),
+        recentLast: root.querySelector("#dashboardRecentLast"),
         recentEmpty: root.querySelector("#dashboardRecentEmpty")
     };
 
     let isLoading = false;
+    let recentWidgets = [];
+    let recentPage = 1;
+    let recentPageSize = 5;
+    const allowedPageSizes = [5, 10, 25, 50, 100];
 
     // ==========================================
     // GENERAL HELPERS
@@ -55,6 +67,7 @@
         hide(el.recentLoading);
         hide(el.recentError);
         hide(el.recentList);
+        hide(el.recentPager);
         hide(el.recentEmpty);
 
         switch (state) {
@@ -72,6 +85,7 @@
 
             case "list":
                 show(el.recentList);
+                show(el.recentPager);
                 break;
         }
     }
@@ -306,6 +320,53 @@
     // ==========================================
 
 
+    function recentPageCount () {
+        return Math.max(1, Math.ceil(recentWidgets.length / recentPageSize));
+    }
+
+    function renderRecentPage () {
+        recentPage = Math.max(1, Math.min(recentPage, recentPageCount()));
+        const start = (recentPage - 1) * recentPageSize;
+        const end = Math.min(start + recentPageSize, recentWidgets.length);
+
+        if (recentWidgets.length === 0) {
+            renderWidgets([]);
+            return;
+        }
+
+        // Render only this page's records; no MutationObserver or shared pager needed.
+        renderWidgets(recentWidgets.slice(start, end));
+
+        const fmt = n => n.toLocaleString();
+        setText(el.recentRange, "Showing " + fmt(start + 1) + "–" + fmt(end) + " of " + fmt(recentWidgets.length));
+        setText(el.recentPageLabel, "Page " + fmt(recentPage) + " of " + fmt(recentPageCount()));
+        if (el.recentFirst) el.recentFirst.disabled = recentPage === 1;
+        if (el.recentPrevious) el.recentPrevious.disabled = recentPage === 1;
+        if (el.recentNext) el.recentNext.disabled = recentPage >= recentPageCount();
+        if (el.recentLast) el.recentLast.disabled = recentPage >= recentPageCount();
+    }
+
+    function goToRecentPage (page) {
+        if (isLoading || !recentWidgets.length) return;
+        recentPage = page;
+        renderRecentPage();
+    }
+
+    el.recentPageSize?.addEventListener("change", function () {
+        const nextSize = Number(this.value);
+        if (!allowedPageSizes.includes(nextSize)) {
+            this.value = String(recentPageSize);
+            return;
+        }
+        if (isLoading) return;
+        recentPageSize = nextSize;
+        goToRecentPage(1);
+    });
+    el.recentFirst?.addEventListener("click", () => goToRecentPage(1));
+    el.recentPrevious?.addEventListener("click", () => goToRecentPage(recentPage - 1));
+    el.recentNext?.addEventListener("click", () => goToRecentPage(recentPage + 1));
+    el.recentLast?.addEventListener("click", () => goToRecentPage(recentPageCount()));
+
     function renderWidgets (widgets) {
 
         if (!el.recentList) {
@@ -330,7 +391,7 @@
 
         const fragment = document.createDocumentFragment();
 
-        // Render the inventory; the shared pager limits the visible rows.
+        // Render the current page supplied by renderRecentPage().
         widgets.forEach(function (widget) {
 
             const publicKey = getWidgetKey(widget);
@@ -345,7 +406,7 @@
             const version = getWidgetVersion(widget);
 
             const tr = document.createElement("tr");
-            tr.className = "dashboard-recent-row";
+            tr.className = "dashboard-recent-widget-row";
 
             // ==========================================
             // 2. WIDGET NAME COLUMN
@@ -619,7 +680,7 @@
             "AskPearls Dashboard: Recent Widgets rendered.",
             {
                 rendered: widgets.length,
-                total: widgets.length
+                total: recentWidgets.length
             }
         );
     }
@@ -778,7 +839,8 @@
             const widgets = normalizeWidgets(result);
 
             updateCounters(widgets);
-            renderWidgets(widgets);
+            recentWidgets = widgets;
+            renderRecentPage();
 
         } catch (error) {
             console.error(
@@ -787,6 +849,8 @@
             );
 
             resetCounters();
+            recentWidgets = [];
+            recentPage = 1;
 
             el.recentList?.replaceChildren();
 

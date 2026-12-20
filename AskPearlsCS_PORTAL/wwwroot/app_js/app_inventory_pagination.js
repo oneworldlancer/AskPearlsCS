@@ -5,7 +5,7 @@
     // Only explicitly registered, repeatable inventory/result lists.
     // Each existing renderer owns its data, actions, filtering and empty states.
     const definitions = [
-        { target: "#dashboardRecentList", rows: "tbody > tr.dashboard-recent-row", label: "Widgets", size: 5 },
+        // Dashboard owns its page state and renders a slice directly.
         { target: "#widgetInventoryList", rows: ":scope > .widget-table-row", label: "Widgets", context: ["#widgetSearch", "#widgetStatusFilter"] },
         { target: "#questionList", rows: ":scope > [data-select-question]", label: "Questions", context: ["#qnaWidgetSelect"], selected: ".active" },
         { target: "#questionOverview .field:has(> .option-display)", rows: ":scope > .option-display", label: "Answers" },
