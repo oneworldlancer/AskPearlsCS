@@ -14,7 +14,7 @@ namespace AskPearlsCS_DOMAIN.app_Service
    
     public interface IApiJwtToken_Service
     {
-        string CreateForCurrentUser();
+        string  CreateForCurrentUser();
     }
 
     public sealed class ApiJwtToken_Service : IApiJwtToken_Service

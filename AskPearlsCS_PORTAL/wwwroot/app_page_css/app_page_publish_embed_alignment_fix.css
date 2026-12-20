@@ -1,0 +1,47 @@
+/* AskPearls — Publish & Embed alignment and checklist state.
+   Load after the base Publish & Embed stylesheets. */
+.ap-page.publish-embed-page .pe-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.ap-page.publish-embed-page .pe-publish-reason {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.ap-page.publish-embed-page .pe-main-grid > *,
+.ap-page.publish-embed-page .pe-summary-grid > *,
+.ap-page.publish-embed-page .pe-instructions {
+    min-width: 0;
+}
+.ap-page.publish-embed-page .pe-code-block {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.ap-page.publish-embed-page .pe-code-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+/* The icon must reflect the actual checkbox state in both themes. */
+.ap-page.publish-embed-page .pe-checklist-checkbox:not(:checked) + :is(.pe-custom-check, .pe-check-icon) > i {
+    visibility: hidden !important;
+}
+.ap-page.publish-embed-page .pe-checklist-checkbox:checked + :is(.pe-custom-check, .pe-check-icon) > i {
+    visibility: visible !important;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+}
+.ap-page.publish-embed-page .pe-checklist-checkbox:focus-visible + :is(.pe-custom-check, .pe-check-icon) {
+    outline: 2px solid var(--pe-accent, #0da88b);
+    outline-offset: 3px;
+}
+@media (max-width: 575.98px) {
+    .ap-page.publish-embed-page .pe-header-actions {
+        justify-content: flex-start;
+    }
+}
