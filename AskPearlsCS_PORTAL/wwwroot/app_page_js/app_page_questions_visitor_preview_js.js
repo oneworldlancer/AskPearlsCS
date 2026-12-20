@@ -35,7 +35,7 @@
     const bool = v => v === true || v === 'true';
     function apply(raw, allowed) {
         const get = k => raw[k] ?? raw[k[0].toUpperCase() + k.slice(1)];
-        const theme = get('theme');
+        const theme = String(get('theme') || 'custom').trim().toLowerCase();
         const primary = hex(get('primary'), '#0DA88B');
         const bg = theme === 'dark' ? '#15231E' : theme === 'light' ? '#FFFFFF' : hex(get('background'), '#FFFFFF');
         const fg = theme === 'dark' ? '#E7F0EC' : theme === 'light' ? '#17212B' : hex(get('text'), '#17212B');
@@ -44,7 +44,7 @@
         const fonts = ['Inter, Arial, sans-serif','Arial, sans-serif','Georgia, serif','Verdana, sans-serif','system-ui, sans-serif','Inter','Arial','Georgia','Verdana','system-ui'];
         const rgb = primary.slice(1).match(/../g).map(x => parseInt(x,16)/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
         const luminance = .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
-        const vars = {bg,text:fg,primary,'on-primary':luminance > .179 ? '#000000' : '#FFFFFF',font:fonts.includes(font)?font:fonts[0],size:num(get('fontSize'),14,12,18)+'px',radius:radius+'px',width:num(get('width'),360,300,520)+'px',shadow:get('shadow')===false||get('shadow')==='false'?'none':'0 18px 55px rgba(20,35,30,.18)',border:fg+'33','button-radius':get('buttonShape')==='pill'?'999px':get('buttonShape')==='square'?'2px':radius+'px'};
+        const vars = {bg,text:fg,primary,'on-primary':luminance > .179 ? '#000000' : '#FFFFFF',font:fonts.includes(font)?font:fonts[0],size:num(get('fontSize'),14,12,18)+'px',radius:radius+'px',width:num(get('width'),360,300,520)+'px',shadow:get('shadow')===false||get('shadow')==='false'?'none':'0 18px 55px rgba(20,35,30,.18)',border:fg+'55','button-radius':get('buttonShape')==='pill'?'999px':get('buttonShape')==='square'?'2px':radius+'px'};
         Object.entries(vars).forEach(([k,v])=>card.style.setProperty('--qa-preview-'+k,v));
         card.dataset.savedDesign = 'true';
         const icon = document.createElement('div'); icon.className = 'preview-brand-icon';
@@ -98,6 +98,30 @@
     const observer = new MutationObserver(()=>refresh());
     observer.observe(version,{childList:true,characterData:true,subtree:true});
     observer.observe(select,{childList:true,subtree:true});
-    observer.observe(root.querySelector('#previewQuestion'),{childList:true,characterData:true,subtree:true});
+    const question = root.querySelector('#previewQuestion');
+    if (question) observer.observe(question,{childList:true,characterData:true,subtree:true});
+    // A draft can change without changing its version number.
+    // Reload on page activation, not only on version changes.
+    let wasVisible = false;
+    const visibilityObserver = new IntersectionObserver(entries => {
+        const visible = entries.some(entry => entry.isIntersecting);
+        if (visible && !wasVisible) refresh(true);
+        wasVisible = visible;
+    });
+    visibilityObserver.observe(root);
+    const onReturn = () => {
+        if (!root.isConnected) {
+            observer.disconnect(); visibilityObserver.disconnect();
+            controller?.abort();
+            window.removeEventListener('focus', onReturn);
+            window.removeEventListener('pageshow', onReturn);
+            document.removeEventListener('visibilitychange', onReturn);
+            return;
+        }
+        if (!document.hidden && root.getClientRects().length) refresh(true);
+    };
+    window.addEventListener('focus', onReturn);
+    window.addEventListener('pageshow', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
     refresh();
 })();
