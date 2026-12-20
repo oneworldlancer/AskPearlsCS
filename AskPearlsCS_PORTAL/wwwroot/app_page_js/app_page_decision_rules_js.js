@@ -1282,7 +1282,7 @@
             filtered.length > 0;
 
         $("[data-dr-count]").textContent =
-            `Showing ${ filtered.length } of ${ rules.length } ` +
+            `Matching: ${ filtered.length } of ${ rules.length } ` +
             `rule${ rules.length === 1 ? "" : "s" }`;
 
         updateStats();
@@ -2181,3 +2181,4 @@
     loadRulesPage();
 
 })();
+

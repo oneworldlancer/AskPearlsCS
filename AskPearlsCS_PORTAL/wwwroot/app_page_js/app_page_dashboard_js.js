@@ -13,6 +13,7 @@
     root.dataset.dashboardInitialized = "true";
 
     const widgetsUrl = "/Widget/Api/widgets";
+    const analyticsUrl = "/Analytics/Api/dashboard?days=30&widget=all&activityType=all&activityPage=1&activityPageSize=10";
 
     const STORAGE_KEY = "askpearls.activeWidgetPublicKey";
     const STORAGE_MODE = "askpearls.widgetBuilderMode";
@@ -22,6 +23,7 @@
         publishedCount: root.querySelector("#dashboardWidgetCountPublished"),
         draftCount: root.querySelector("#dashboardWidgetCountDrafts"),
         interactionCount: root.querySelector("#dashboardInteractionCount"),
+        interactionPeriod: root.querySelector("#dashboardInteractionPeriod"),
         recentLoading: root.querySelector("#dashboardRecentLoading"),
         recentError: root.querySelector("#dashboardRecentError"),
         recentRetry: root.querySelector("#dashboardRecentRetry"),
@@ -328,8 +330,8 @@
 
         const fragment = document.createDocumentFragment();
 
-        // Display the five most recent widgets.
-        widgets.slice(0, 5).forEach(function (widget) {
+        // Render the inventory; the shared pager limits the visible rows.
+        widgets.forEach(function (widget) {
 
             const publicKey = getWidgetKey(widget);
             const name = getWidgetName(widget);
@@ -616,7 +618,7 @@
         console.debug(
             "AskPearls Dashboard: Recent Widgets rendered.",
             {
-                displayed: Math.min(widgets.length, 5),
+                rendered: widgets.length,
                 total: widgets.length
             }
         );
@@ -705,6 +707,48 @@
     }
 
     // ==========================================
+    // VISITOR INTERACTIONS (ACCOUNT-WIDE, LAST 30 DAYS)
+    // ==========================================
+
+    async function loadInteractions () {
+        if (!el.interactionCount) return;
+
+        setText(el.interactionCount, "…");
+        setText(el.interactionPeriod, "Loading…");
+
+        try {
+            const response = await fetch(analyticsUrl, {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+                redirect: "manual",
+                headers: {
+                    "Accept": "application/json"
+                }
+            });
+
+            const result = await readResponse(response);
+            const count = result?.totals?.interactions;
+
+            if (!Number.isSafeInteger(count) || count < 0) {
+                throw new Error("Invalid analytics interaction count.");
+            }
+
+            if (!root.isConnected) return;
+
+            setText(el.interactionCount, count.toLocaleString());
+            setText(el.interactionPeriod, "Last 30 days");
+
+        } catch (error) {
+            if (!root.isConnected) return;
+
+            setText(el.interactionCount, "—");
+            setText(el.interactionPeriod, "Unavailable");
+            console.error("AskPearls Dashboard: Analytics loading failed:", error);
+        }
+    }
+
+    // ==========================================
     // LOAD WIDGETS
     // ==========================================
 
@@ -781,10 +825,7 @@
 
     resetCounters();
 
-    if (el.interactionCount) {
-        setText(el.interactionCount, "—");
-    }
-
     loadWidgets();
+    loadInteractions();
 
 })();

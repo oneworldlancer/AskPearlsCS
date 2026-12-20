@@ -1,0 +1,49 @@
+/* Preserve all row data and existing DOM event handlers while paging. */
+.ap-page-row-hidden { display: none !important; }
+.ap-inventory-pager[hidden] { display: none !important; }
+.ap-inventory-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem 1rem;
+    padding: .85rem 1rem;
+    border-top: 1px solid var(--bs-border-color, currentColor);
+    color: inherit;
+    font-size: .875rem;
+    min-width: 0;
+}
+.ap-inventory-page-size,
+.ap-inventory-page-controls {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin: 0;
+}
+.ap-inventory-page-size .form-select {
+    width: auto;
+    min-width: 4.1rem;
+    color: inherit;
+    background-color: transparent;
+    border-color: var(--bs-border-color, currentColor);
+}
+.ap-inventory-page-size option {
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #172e27);
+}
+.ap-inventory-range, .ap-inventory-page-label { white-space: nowrap; }
+.ap-inventory-page-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    min-height: 2rem;
+    color: inherit;
+    border-color: var(--bs-border-color, currentColor);
+}
+.ap-inventory-page-button:disabled { opacity: .4; }
+@media (max-width: 576px) {
+    .ap-inventory-pager { justify-content: flex-start; padding-inline: .5rem; }
+    .ap-inventory-page-controls { flex-basis: 100%; }
+}

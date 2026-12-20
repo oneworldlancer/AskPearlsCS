@@ -150,9 +150,11 @@
                             <p class="mb-2 ap-dashboard-muted">
                                 Visitor Interactions
                             </p>
-                            <h3 class="h4 fw-bold mb-1 ap-dashboard-heading" id="dashboardInteractionCount">—</h3>
+                            <h3 class="h4 fw-bold mb-1 ap-dashboard-heading" id="dashboardInteractionCount" aria-live="polite">—</h3>
                             <small class="ap-dashboard-muted">
-                                Analytics
+                                <span id="dashboardInteractionPeriod">Last 30 days</span>
+                                &middot;
+                                <a href="#" data-page="analytics" class="ap-dashboard-muted">Analytics</a>
                             </small>
                         </div>
                         <i class="bi bi-graph-up-arrow text-success fs-3"
@@ -356,4 +358,5 @@
 
 </div>
 
-<script src="~/app_page_js/app_page_dashboard_js.js"></script>
+<script src="~/app_page_js/app_page_dashboard_js.js" asp-append-version="true"></script>
+
