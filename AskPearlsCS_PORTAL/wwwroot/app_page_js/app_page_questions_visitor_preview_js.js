@@ -17,16 +17,17 @@
     card.append(footer);
     const style = document.createElement('style');
     style.textContent = `
-      [data-ap-page="questions"] .preview-card[data-saved-design] {background:var(--qa-preview-bg)!important;color:var(--qa-preview-text)!important;font-family:var(--qa-preview-font)!important;font-size:var(--qa-preview-size)!important;border-radius:var(--qa-preview-radius)!important;box-shadow:var(--qa-preview-shadow)!important;width:100%;max-width:var(--qa-preview-width);margin-inline:auto;overflow:hidden;box-sizing:border-box;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .preview-brand {background:var(--qa-preview-primary)!important;color:var(--qa-preview-on-primary)!important;padding:12px;border-radius:var(--qa-preview-radius);display:flex;align-items:center;gap:10px;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .preview-brand * {color:inherit!important;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .preview-brand-icon {background:transparent!important;flex-shrink:0;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .preview-question {color:inherit!important;font-family:inherit!important;font-size:1.375em!important;overflow-wrap:anywhere;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .preview-help,
-      [data-ap-page="questions"] .preview-card[data-saved-design] .progress-meta {color:inherit!important;font-family:inherit!important;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .progress-fill {background:var(--qa-preview-primary)!important;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .progress-track {background:var(--qa-preview-border)!important;}
-      [data-ap-page="questions"] .preview-card[data-saved-design] .preview-option {background:transparent!important;color:inherit!important;border:1px solid var(--qa-preview-border)!important;border-radius:var(--qa-preview-button-radius)!important;font-family:inherit!important;font-size:1em!important;overflow-wrap:anywhere;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] {background:var(--qa-preview-bg)!important;color:var(--qa-preview-text)!important;border-color:var(--qa-preview-border)!important;font-family:var(--qa-preview-font)!important;font-size:var(--qa-preview-size)!important;border-radius:var(--qa-preview-radius)!important;box-shadow:var(--qa-preview-shadow)!important;width:100%;max-width:var(--qa-preview-width);margin-inline:auto;overflow:hidden;box-sizing:border-box;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] :is(h2,h3,p,span,strong,small) {color:inherit!important;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .preview-brand {background:var(--qa-preview-primary)!important;color:var(--qa-preview-on-primary)!important;padding:12px;border-radius:var(--qa-preview-radius);display:flex;align-items:center;gap:10px;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .preview-brand * {color:inherit!important;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .preview-brand-icon {background:transparent!important;flex-shrink:0;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .preview-question {color:inherit!important;font-family:inherit!important;font-size:1.375em!important;overflow-wrap:anywhere;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .preview-help,
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .progress-meta {color:inherit!important;font-family:inherit!important;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .progress-fill {background:var(--qa-preview-primary)!important;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .progress-track {background:var(--qa-preview-border)!important;}
+      .qna-page[data-ap-page="questions"] .preview-card[data-saved-design][data-saved-design] .preview-option {background:transparent!important;color:inherit!important;border:1px solid var(--qa-preview-border)!important;border-radius:var(--qa-preview-button-radius)!important;font-family:inherit!important;font-size:1em!important;overflow-wrap:anywhere;}
     `;
     root.append(style);
     const hex = (v, fallback) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : fallback;
@@ -42,11 +43,12 @@
         const radius = num(get('radius'), 12, 0, 28);
         const font = clean(get('font'));
         const fonts = ['Inter, Arial, sans-serif','Arial, sans-serif','Georgia, serif','Verdana, sans-serif','system-ui, sans-serif','Inter','Arial','Georgia','Verdana','system-ui'];
-        const rgb = primary.slice(1).match(/../g).map(x => parseInt(x,16)/255).map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
-        const luminance = .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
-        const vars = {bg,text:fg,primary,'on-primary':luminance > .179 ? '#000000' : '#FFFFFF',font:fonts.includes(font)?font:fonts[0],size:num(get('fontSize'),14,12,18)+'px',radius:radius+'px',width:num(get('width'),360,300,520)+'px',shadow:get('shadow')===false||get('shadow')==='false'?'none':'0 18px 55px rgba(20,35,30,.18)',border:fg+'55','button-radius':get('buttonShape')==='pill'?'999px':get('buttonShape')==='square'?'2px':radius+'px'};
+        const vars = {bg,text:fg,primary,'on-primary':'#FFFFFF',font:fonts.includes(font)?font:fonts[0],size:num(get('fontSize'),14,12,18)+'px',radius:radius+'px',width:num(get('width'),360,300,520)+'px',shadow:get('shadow')===false||get('shadow')==='false'?'none':'0 18px 55px rgba(20,35,30,.18)',border:fg+'55','button-radius':get('buttonShape')==='pill'?'999px':get('buttonShape')==='square'?'2px':radius+'px'};
         Object.entries(vars).forEach(([k,v])=>card.style.setProperty('--qa-preview-'+k,v));
         card.dataset.savedDesign = 'true';
+        card.style.setProperty('background', bg, 'important');
+        card.style.setProperty('color', fg, 'important');
+        card.style.setProperty('border-color', vars.border, 'important');
         const icon = document.createElement('div'); icon.className = 'preview-brand-icon';
         const glyph = document.createElement('i'); glyph.className = 'bi bi-' + (allowed ? ({building:'building',chat:'chat-dots',robot:'robot'}[get('brandIcon')] || 'stars') : 'stars');
         icon.append(glyph);
