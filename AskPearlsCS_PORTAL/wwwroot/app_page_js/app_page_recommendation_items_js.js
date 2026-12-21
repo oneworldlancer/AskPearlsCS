@@ -9,7 +9,7 @@
     const storageKey = "askpearls.activeWidgetPublicKey";
     const select = $("riWidgetSelect"), tbody = $("riTableBody"), modal = $("riModal"), form = $("riForm");
     let widgets = [], items = [], versionNumber = "", selectedKey = "", editingId = null, busy = false;
-    let loadSequence = 0;
+    let loadSequence = 0, servedRequest = null;
     const antiforgeryToken = () => document.querySelector('input[name="__RequestVerificationToken"]')?.value
         || document.querySelector('meta[name="request-verification-token"]')?.content
         || document.querySelector('meta[name="csrf-token"]')?.content || "";
@@ -36,8 +36,41 @@
         $("riTotalCount").textContent = String(items.length); $("riActiveCount").textContent = String(items.filter(x => x.active).length);
         const paging = {rows: ":scope > tr:has([data-edit])", anchor: tbody.closest(".ri-table-wrap"), label: "Recommendations", context: JSON.stringify([selectedKey,query,filter])};
         if (!shown.length) { tbody.innerHTML = `<tr><td colspan="5" class="ri-empty">${ items.length ? "No recommendations match your search." : "No recommendations yet. Add the first recommendation item." }</td></tr>`; window.AskPearlsListPager?.sync(tbody,paging); return; }
-        tbody.innerHTML = shown.map(x => `<tr><td><button type="button" class="ri-item-name ri-item-link" data-edit="${ esc(x.id) }">${ esc(x.name) }</button><span class="ri-item-sub">Recommendation outcome</span></td><td><code class="ri-key">${ esc(x.key) }</code></td><td>${ esc(optionalText(x.description) || "—") }</td><td><span class="ri-badge${ x.active ? "" : " inactive" }">${ x.active ? "● Active" : "Inactive" }</span></td><td><div class="ri-row-actions"><button class="ri-button" type="button" data-edit="${ esc(x.id) }">Edit</button><button class="ri-button" type="button" data-toggle="${ esc(x.id) }">${ x.active ? "Deactivate" : "Activate" }</button></div></td></tr>`).join("");
+        tbody.innerHTML = shown.map(x => `<tr><td><button type="button" class="ri-item-name ri-item-link" data-edit="${ esc(x.id) }">${ esc(x.name) }</button><span class="ri-item-sub">Recommendation outcome</span></td><td><code class="ri-key">${ esc(x.key) }</code></td><td>${ esc(optionalText(x.description) || "—") }</td><td class="ri-status-cell"><span class="ri-badge${ x.active ? "" : " inactive" }"><span class="ri-status-dot" aria-hidden="true"></span><span>${ x.active ? "Active" : "Inactive" }</span></span></td><td><div class="ri-row-actions"><button class="ri-button" type="button" data-edit="${ esc(x.id) }">Edit</button><button class="ri-button" type="button" data-toggle="${ esc(x.id) }">${ x.active ? "Deactivate" : "Activate" }</button></div></td></tr>`).join("");
         window.AskPearlsListPager?.sync(tbody,paging);
+    }
+    // Use the same event-based recommendation metric as Analytics & Activity.
+    // This is a widget-wide last-30-days count, independent of draft edits.
+    async function loadServedCount (key, sequence) {
+        servedRequest?.abort();
+        servedRequest = null;
+        const target = $("riServedCount");
+        target.textContent = "—";
+        target.title = key ? "Loading recommendation displays…" : "Select a widget";
+        if (!key) return;
+        const controller = new AbortController();
+        servedRequest = controller;
+        try {
+            // Size 10 is accepted by both the previous and updated Analytics API.
+            // Only the aggregate is displayed here, not the returned activity page.
+            const query = new URLSearchParams({ days: "30", widget: key, activityType: "all", activityPage: "1", activityPageSize: "10" });
+            const data = await read(await fetch("/Analytics/Api/dashboard?" + query, {
+                credentials: "same-origin", headers: { Accept: "application/json" },
+                cache: "no-store", signal: controller.signal
+            }));
+            if (sequence !== loadSequence || key !== selectedKey || !root.isConnected) return;
+            const widget = Array.isArray(data.widgets) && data.widgets.find(w => w.publicKey === key);
+            const count = widget?.recommendations;
+            if (!Number.isSafeInteger(count) || count < 0) throw new Error("Recommendation count unavailable.");
+            target.textContent = count.toLocaleString();
+            target.title = "Recommendation display events in the last 30 days";
+        } catch (error) {
+            if (sequence !== loadSequence || key !== selectedKey || !root.isConnected || error.name === "AbortError") return;
+            target.textContent = "—";
+            target.title = "Analytics unavailable. Reload or reselect the widget to try again.";
+        } finally {
+            if (servedRequest === controller) servedRequest = null;
+        }
     }
     async function loadItems () {
         const widget = currentWidget();
@@ -47,6 +80,7 @@
         $("riAddButton").disabled = !widget;
         const sequence = ++loadSequence;
         $("riUsedCount").textContent = "—"; $("riServedCount").textContent = "—";
+        void loadServedCount(widget ? selectedKey : "", sequence);
         if (!widget) { renderTable(); return; }
         message("Loading recommendation items…");
         const data = await read(await fetch(`${ apiBase }/widgets/${ encodeURIComponent(selectedKey) }/draft/recommendations`, { headers: headers() }));
@@ -56,7 +90,6 @@
         // returns one canonical item per key even for legacy duplicate rows.
         items = (data.items || []).map((x, i) => ({ id: String(x.key ?? x.Key ?? x.id ?? x.Id ?? `rec-${ i }`), name: x.name ?? x.Name ?? "", key: x.key ?? x.Key ?? "", description: x.description ?? x.Description ?? "", imageUrl: x.imageUrl ?? x.ImageUrl ?? "", url: x.url ?? x.Url ?? "", ctaText: x.ctaText ?? x.CtaText ?? "", active: x.active ?? x.Active ?? true }));
         $("riUsedCount").textContent = String(data.usedInRulesCount ?? 0);
-        $("riServedCount").textContent = String(data.recommendationsServedCount ?? 0);
         const live = widget.publishedVersionNumber ?? widget.PublishedVersionNumber;
         AskPearlsWidgetVersion.update("riWidgetVersion", widget);
         renderTable();
@@ -102,7 +135,6 @@
             await loadItems();
             $("riTotalCount").textContent = String(items.length); $("riActiveCount").textContent = String(items.filter(x => x.active).length);
             $("riUsedCount").textContent = String(data.usedInRulesCount ?? $("riUsedCount").textContent ?? 0);
-            $("riServedCount").textContent = String(data.recommendationsServedCount ?? $("riServedCount").textContent ?? 0);
             renderTable();
             const widget = currentWidget(); if (widget) { widget.draftVersionNumber = versionNumber; widget.hasDraft = true; }
             AskPearlsWidgetVersion.update("riWidgetVersion", widget);
@@ -159,7 +191,8 @@
         selectedKey = select.value;
         if (selectedKey) localStorage.setItem(storageKey, selectedKey);
         else localStorage.removeItem(storageKey);
-        try { await loadItems(); } catch (error) { message(error.message, "error"); items = []; renderTable(); }
+        const sequence = loadSequence + 1;
+        try { await loadItems(); } catch (error) { if (sequence !== loadSequence || !root.isConnected) return; message(error.message, "error"); items = []; renderTable(); }
     });
     root.querySelector("#riCreateWidget")?.addEventListener("click", () => {
         localStorage.setItem("askpearls.widgetBuilderMode", "create");

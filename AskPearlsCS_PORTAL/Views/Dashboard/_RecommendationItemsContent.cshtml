@@ -15,12 +15,12 @@
         <article class="ri-stat"><span class="ri-stat-icon purple"><i class="bi bi-layers"></i></span><div><small>Total Items</small><strong id="riTotalCount">0</strong></div></article>
         <article class="ri-stat"><span class="ri-stat-icon teal"><i class="bi bi-check-circle"></i></span><div><small>Active Items</small><strong id="riActiveCount">0</strong></div></article>
         <article class="ri-stat"><span class="ri-stat-icon blue"><i class="bi bi-diagram-3"></i></span><div><small>Used in Rules</small><strong id="riUsedCount">—</strong></div></article>
-        <article class="ri-stat"><span class="ri-stat-icon orange"><i class="bi bi-graph-up-arrow"></i></span><div><small>Recommendations Served</small><strong id="riServedCount">—</strong></div></article>
+        <article class="ri-stat"><span class="ri-stat-icon orange"><i class="bi bi-graph-up-arrow"></i></span><div><small title="Number of recommendation display events for this widget">Recommendations Served</small><strong id="riServedCount" aria-live="polite">—</strong><small class="ri-served-period">Last 30 days</small></div></article>
     </section>
     <section class="ri-inventory">
         <div class="ri-inventory-heading"><h2>Recommendation Inventory</h2><p>Create and maintain the outcomes available to your decision widgets.</p></div>
         <div class="ri-toolbar"><input id="riSearch" type="search" placeholder="Search by name or identifier…" aria-label="Search recommendations"><select id="riStatusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
-        <div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Recommendation item</th><th>Identifier</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead><tbody id="riTableBody"><tr><td colspan="5" class="ri-empty">Select a widget to view recommendations.</td></tr></tbody></table></div>
+        <div class="ri-table-wrap"><table class="ri-table"><thead><tr><th>Recommendation item</th><th>Identifier</th><th>Description</th><th class="ri-status-cell" scope="col">Status</th><th>Actions</th></tr></thead><tbody id="riTableBody"><tr><td colspan="5" class="ri-empty">Select a widget to view recommendations.</td></tr></tbody></table></div>
     </section>
     <div class="ri-modal-backdrop" id="riModal" hidden>
         <section class="ri-modal" role="dialog" aria-modal="true" aria-labelledby="riModalTitle">
@@ -41,6 +41,7 @@
     </div>
 </div>
 <link href="~/app_page_css/app_page_recommendation_items_css.css" rel="stylesheet" asp-append-version="true" />
+<link href="~/app_page_css/app_page_recommendation_items_status_fix.css" rel="stylesheet" asp-append-version="true" />
 <link href="~/app_css/app_inventory_pagination.css" rel="stylesheet" asp-append-version="true" />
 <script src="~/app_js/app_inventory_pagination.js" asp-append-version="true"></script>
 <script src="~/app_page_js/app_page_recommendation_items_js.js" asp-append-version="true"></script>

@@ -1,0 +1,30 @@
+/* Recommendation Inventory: keep status and dot together at every width. */
+.ri-page .ri-table .ri-status-cell {
+    width: 8rem;
+    min-width: 8rem;
+    text-align: center;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.ri-page .ri-status-cell .ri-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: .35rem;
+    width: max-content;
+    max-width: none;
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+    line-height: 1.2;
+}
+.ri-page .ri-status-cell .ri-status-dot {
+    display: inline-block;
+    width: .42rem;
+    height: .42rem;
+    flex: 0 0 .42rem;
+    border-radius: 50%;
+    background: currentColor;
+}
+.ri-page .ri-served-period { display: block; margin-top: .2rem; }

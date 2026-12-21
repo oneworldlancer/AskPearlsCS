@@ -15,7 +15,7 @@ public sealed record AnalyticsTotalsDto(long Views, long Interactions, long Star
 public sealed record AnalyticsDashboardDto(AnalyticsTotalsDto Totals, AnalyticsTotalsDto Previous, IReadOnlyList<AnalyticsWidgetDto> Widgets, IReadOnlyList<AnalyticsDayDto> Chart, IReadOnlyList<AnalyticsEventDto> Activities)
 {
     public int ActivityPage { get; init; } = 1;
-    public int ActivityPageSize { get; init; } = 100;
+    public int ActivityPageSize { get; init; } = 5;
     public int ActivityTotalCount { get; init; }
     public int ActivityTotalPages => (int)Math.Ceiling((double)ActivityTotalCount / ActivityPageSize);
 }

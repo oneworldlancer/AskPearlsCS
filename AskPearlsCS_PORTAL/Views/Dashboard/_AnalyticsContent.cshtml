@@ -204,24 +204,27 @@
             <strong>No activity found</strong>
             <span>Try selecting a different activity type.</span>
         </div>
-        <nav class="an-activity-pagination" aria-label="Activity pagination">
-            <div class="an-page-size">
+        <nav class="ap-list-pager-shell" aria-label="Activity pagination">
+          <div class="an-activity-pagination ap-inventory-pager">
+            <div class="an-page-size ap-inventory-page-size">
                 <label for="anActivityPageSize">Events per page</label>
-                <select id="anActivityPageSize">
-                    <option value="10" selected>10</option>
+                <select id="anActivityPageSize" class="ap-inventory-page-select">
+                    <option value="5" selected>5</option>
+                    <option value="10">10</option>
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
                 </select>
             </div>
-            <span id="anActivityRange" aria-live="polite">—</span>
-            <div class="an-page-controls">
-                <button type="button" class="an-btn-outline" id="anActivityFirst" aria-label="First page" disabled><i class="bi bi-chevron-double-left"></i></button>
-                <button type="button" class="an-btn-outline" id="anActivityPrev" aria-label="Previous page" disabled><i class="bi bi-chevron-left"></i></button>
-                <span id="anActivityPageLabel" aria-live="polite">Page 1</span>
-                <button type="button" class="an-btn-outline" id="anActivityNext" aria-label="Next page" disabled><i class="bi bi-chevron-right"></i></button>
-                <button type="button" class="an-btn-outline" id="anActivityLast" aria-label="Last page" disabled><i class="bi bi-chevron-double-right"></i></button>
+            <span id="anActivityRange" class="ap-inventory-range" aria-live="polite">—</span>
+            <div class="an-page-controls ap-inventory-page-controls">
+                <button id="anActivityFirst" type="button" class="ap-inventory-page-button" aria-label="First page" title="First page" disabled><i class="ap-inventory-page-icon bi bi-chevron-double-left" aria-hidden="true"></i></button>
+                <button id="anActivityPrev" type="button" class="ap-inventory-page-button" aria-label="Previous page" title="Previous page" disabled><i class="ap-inventory-page-icon bi bi-chevron-left" aria-hidden="true"></i></button>
+                <span id="anActivityPageLabel" class="ap-inventory-page-label" aria-live="polite">Page 1</span>
+                <button id="anActivityNext" type="button" class="ap-inventory-page-button" aria-label="Next page" title="Next page" disabled><i class="ap-inventory-page-icon bi bi-chevron-right" aria-hidden="true"></i></button>
+                <button id="anActivityLast" type="button" class="ap-inventory-page-button" aria-label="Last page" title="Last page" disabled><i class="ap-inventory-page-icon bi bi-chevron-double-right" aria-hidden="true"></i></button>
             </div>
+          </div>
         </nav>
     </section>
 

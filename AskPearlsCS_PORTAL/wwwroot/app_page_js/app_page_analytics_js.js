@@ -115,7 +115,7 @@
     $('anActivityPrev').addEventListener('click',()=>{if(data&&activityPage>1){activityPage--;refresh();}});
     $('anActivityNext').addEventListener('click',()=>{if(data&&activityPage<data.activityTotalPages){activityPage++;refresh();}});
     $('anActivityLast').addEventListener('click',()=>{if(data&&activityPage<data.activityTotalPages){activityPage=data.activityTotalPages;refresh();}});
-    $('anResetFilters')?.addEventListener('click',()=>{$('anDateRange').value='30';$('anWidget').value='all';$('anActivityType').value='all';$('anActivityPageSize').value='10';activityPage=1;refresh();});
+    $('anResetFilters')?.addEventListener('click',()=>{$('anDateRange').value='30';$('anWidget').value='all';$('anActivityType').value='all';$('anActivityPageSize').value='5';activityPage=1;refresh();});
     $('anExportBtn')?.addEventListener('click',()=>{
         if(!data)return toast('Analytics have not loaded.');
         const rows=[['Widget','Views','Interactions','Started sessions','Completed sessions','Completion rate (%)','Recommendations','CTA clicks','Recommendation CTR (%)','Status'],...data.widgets.map(w=>[w.name,w.views,w.interactions,w.started,w.completed,w.completionRate,w.recommendations,w.ctaClicks,w.recommendationCtr,w.status])];

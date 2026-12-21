@@ -331,11 +331,11 @@
 
             <div id="dashboardRecentList" class="dashboard-recent-list" hidden></div>
 
-            <nav id="dashboardRecentPager" aria-label="Recent widgets pagination" class="border-top mt-3 pt-3" hidden>
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 small">
-                    <label class="d-flex align-items-center gap-2 mb-0 ap-dashboard-muted">
-                        Widgets per page
-                        <select id="dashboardRecentPageSize" class="form-select form-select-sm w-auto">
+            <nav id="dashboardRecentPager" aria-label="Recent widgets pagination" class="ap-list-pager-shell mt-3" hidden>
+                <div class="ap-inventory-pager">
+                    <label class="ap-inventory-page-size ap-dashboard-muted">
+                        <span>Widgets per page</span>
+                        <select id="dashboardRecentPageSize" class="ap-inventory-page-select">
                             <option value="5" selected>5</option>
                             <option value="10">10</option>
                             <option value="25">25</option>
@@ -343,13 +343,13 @@
                             <option value="100">100</option>
                         </select>
                     </label>
-                    <span id="dashboardRecentRange" class="ap-dashboard-muted" aria-live="polite"></span>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <button id="dashboardRecentFirst" type="button" class="btn btn-outline-secondary btn-sm" aria-label="First page" title="First page" disabled><i class="bi bi-chevron-double-left" aria-hidden="true"></i></button>
-                        <button id="dashboardRecentPrevious" type="button" class="btn btn-outline-secondary btn-sm" aria-label="Previous page" title="Previous page" disabled><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
-                        <span id="dashboardRecentPageLabel" class="ap-dashboard-muted" aria-live="polite"></span>
-                        <button id="dashboardRecentNext" type="button" class="btn btn-outline-secondary btn-sm" aria-label="Next page" title="Next page" disabled><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
-                        <button id="dashboardRecentLast" type="button" class="btn btn-outline-secondary btn-sm" aria-label="Last page" title="Last page" disabled><i class="bi bi-chevron-double-right" aria-hidden="true"></i></button>
+                    <span id="dashboardRecentRange" class="ap-inventory-range ap-dashboard-muted" aria-live="polite"></span>
+                    <div class="ap-inventory-page-controls">
+                        <button id="dashboardRecentFirst" type="button" class="ap-inventory-page-button" aria-label="First page" title="First page" disabled><i class="ap-inventory-page-icon bi bi-chevron-double-left" aria-hidden="true"></i></button>
+                        <button id="dashboardRecentPrevious" type="button" class="ap-inventory-page-button" aria-label="Previous page" title="Previous page" disabled><i class="ap-inventory-page-icon bi bi-chevron-left" aria-hidden="true"></i></button>
+                        <span id="dashboardRecentPageLabel" class="ap-inventory-page-label ap-dashboard-muted" aria-live="polite"></span>
+                        <button id="dashboardRecentNext" type="button" class="ap-inventory-page-button" aria-label="Next page" title="Next page" disabled><i class="ap-inventory-page-icon bi bi-chevron-right" aria-hidden="true"></i></button>
+                        <button id="dashboardRecentLast" type="button" class="ap-inventory-page-button" aria-label="Last page" title="Last page" disabled><i class="ap-inventory-page-icon bi bi-chevron-double-right" aria-hidden="true"></i></button>
                     </div>
                 </div>
             </nav>
@@ -381,5 +381,6 @@
 
 </div>
 
+<link href="~/app_css/app_inventory_pagination.css" rel="stylesheet" asp-append-version="true" />
 <script src="~/app_page_js/app_page_dashboard_js.js" asp-append-version="true"></script>
 

@@ -13,7 +13,7 @@
     root.dataset.dashboardInitialized = "true";
 
     const widgetsUrl = "/Widget/Api/widgets";
-    const analyticsUrl = "/Analytics/Api/dashboard?days=30&widget=all&activityType=all&activityPage=1&activityPageSize=10";
+    const analyticsUrl = "/Analytics/Api/dashboard?days=30&widget=all&activityType=all&activityPage=1&activityPageSize=5";
 
     const STORAGE_KEY = "askpearls.activeWidgetPublicKey";
     const STORAGE_MODE = "askpearls.widgetBuilderMode";

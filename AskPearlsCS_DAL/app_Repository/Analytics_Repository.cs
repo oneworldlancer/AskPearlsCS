@@ -40,10 +40,10 @@ public sealed class Analytics_Repository(DBContextModel db) : IAnalytics_Reposit
         { CtaClicks = events.LongCount(e => e.Code == "recommendation_clicked") };
     }
 
-    public async Task<AnalyticsDashboardDto> GetAsync(string owner, int days, string? publicKey, string? activityType, CancellationToken ct, int activityPage = 1, int activityPageSize = 100)
+    public async Task<AnalyticsDashboardDto> GetAsync(string owner, int days, string? publicKey, string? activityType, CancellationToken ct, int activityPage = 1, int activityPageSize = 5)
     {
         days = Math.Max(1, days);
-        if (activityPage < 1 || activityPageSize is not (10 or 25 or 50 or 100)) throw new ArgumentOutOfRangeException(nameof(activityPage));
+        if (activityPage < 1 || activityPageSize is not (5 or 10 or 25 or 50 or 100)) throw new ArgumentOutOfRangeException(nameof(activityPage));
         var end = DateTime.UtcNow;
         var start = end.Date.AddDays(1 - days);
         var previousStart = start.AddDays(-days);

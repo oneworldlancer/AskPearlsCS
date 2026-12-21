@@ -1,4 +1,4 @@
-﻿<div class="ap-page ap-notifications-page" data-ap-page="notifications">
+<div class="ap-page ap-notifications-page" data-ap-page="notifications">
     @Html.AntiForgeryToken()
     <nav class="ap-breadcrumb" aria-label="Breadcrumb"><a href="/Dashboard">AskPearls</a><span class="ap-breadcrumb-separator">/</span><span class="ap-breadcrumb-current">Notifications</span></nav>
     <header class="ap-notifications-heading">
@@ -13,18 +13,18 @@
     </div>
     <div id="apNotifError" class="ap-n-error" role="alert" hidden></div>
     <div id="apNotifList" class="ap-n-list" aria-live="polite"><div class="ap-n-empty">Loading notifications…</div></div>
-    <nav id="apNotifPager" aria-label="Notifications pagination">
-        <div class="ap-inventory-pager d-flex flex-wrap align-items-center justify-content-between gap-2 border-top mt-2 pt-2 small">
-            <label class="d-flex align-items-center gap-2 mb-0">Notifications per page
-                <select id="apNotifSize" class="form-select form-select-sm w-auto"><option value="5">5</option><option selected value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
+    <nav class="ap-list-pager-shell" id="apNotifPager" aria-label="Notifications pagination">
+        <div class="ap-inventory-pager">
+            <label class="ap-inventory-page-size"><span>Notifications per page</span>
+                <select id="apNotifSize" class="ap-inventory-page-select"><option selected value="5">5</option><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
             </label>
-            <span id="apNotifRange" aria-live="polite"></span>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <button type="button" class="ap-n-btn" id="apNotifFirst" aria-label="First page" disabled>«</button>
-                <button type="button" class="ap-n-btn" id="apNotifPrev" aria-label="Previous page" disabled>‹</button>
-                <span id="apNotifPageLabel" aria-live="polite"></span>
-                <button type="button" class="ap-n-btn" id="apNotifNext" aria-label="Next page" disabled>›</button>
-                <button type="button" class="ap-n-btn" id="apNotifLast" aria-label="Last page" disabled>»</button>
+            <span id="apNotifRange" class="ap-inventory-range" aria-live="polite"></span>
+            <div class="ap-inventory-page-controls">
+                <button id="apNotifFirst" type="button" class="ap-inventory-page-button" aria-label="First page" title="First page" disabled><i class="ap-inventory-page-icon bi bi-chevron-double-left" aria-hidden="true"></i></button>
+                <button id="apNotifPrev" type="button" class="ap-inventory-page-button" aria-label="Previous page" title="Previous page" disabled><i class="ap-inventory-page-icon bi bi-chevron-left" aria-hidden="true"></i></button>
+                <span id="apNotifPageLabel" class="ap-inventory-page-label" aria-live="polite"></span>
+                <button id="apNotifNext" type="button" class="ap-inventory-page-button" aria-label="Next page" title="Next page" disabled><i class="ap-inventory-page-icon bi bi-chevron-right" aria-hidden="true"></i></button>
+                <button id="apNotifLast" type="button" class="ap-inventory-page-button" aria-label="Last page" title="Last page" disabled><i class="ap-inventory-page-icon bi bi-chevron-double-right" aria-hidden="true"></i></button>
             </div>
         </div>
     </nav>

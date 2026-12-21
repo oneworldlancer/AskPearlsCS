@@ -63,13 +63,13 @@
         state.next.disabled = state.last.disabled = state.page >= pages;
     }
     function create(target, options) {
-        const state = {target, options, page:1, size:options.size || 10, pages:1, context:null, selected:null, suspended:false};
+        const state = {target, options, page:1, size:options.size || 5, pages:1, context:null, selected:null, suspended:false};
         // Outer nav must remain hideable even if Bootstrap uses d-flex !important.
         const nav = element("nav", "ap-list-pager-shell");
         nav.setAttribute("aria-label", options.label + " pagination");
-        const layout = element("div", "ap-inventory-pager d-flex flex-wrap align-items-center justify-content-between gap-2 border-top mt-2 pt-2 small");
-        const label = element("label", "ap-inventory-page-size d-flex flex-wrap align-items-center gap-2 mb-0");
-        const select = element("select", "form-select form-select-sm w-auto");
+        const layout = element("div", "ap-inventory-pager");
+        const label = element("label", "ap-inventory-page-size");
+        const select = element("select", "ap-inventory-page-select");
         select.setAttribute("aria-label", options.label + " per page");
         sizes.forEach(size => {
             const opt = element("option", "", String(size));
@@ -80,20 +80,21 @@
         label.append(element("span", "", options.label + " per page"), select);
         const range=element("span", "ap-inventory-range");
         range.setAttribute("aria-live","polite");
-        const controls=element("div", "ap-inventory-page-controls d-flex flex-wrap align-items-center gap-2");
+        const controls=element("div", "ap-inventory-page-controls");
         const pageLabel=element("span", "ap-inventory-page-label");
-        const button = (label, icon, fallback, page) => {
-            const btn = element("button","btn btn-outline-secondary btn-sm ap-inventory-page-button");
+        const button = (label, icon, page) => {
+            const btn = element("button","ap-inventory-page-button");
             btn.type="button";btn.title=label;btn.setAttribute("aria-label",label);
-            // Text glyphs work even if the icon font is not loaded.
-            btn.textContent=fallback;
+            const arrow = element("i", "ap-inventory-page-icon bi " + icon);
+            arrow.setAttribute("aria-hidden", "true");
+            btn.append(arrow);
             btn.addEventListener("click",()=>{state.page=page();render(state);});
             return btn;
         };
-        const first=button("First page","bi-chevron-double-left","«",()=>1);
-        const prev=button("Previous page","bi-chevron-left","‹",()=>state.page-1);
-        const next=button("Next page","bi-chevron-right","›",()=>state.page+1);
-        const last=button("Last page","bi-chevron-double-right","»",()=>state.pages);
+        const first=button("First page","bi-chevron-double-left",()=>1);
+        const prev=button("Previous page","bi-chevron-left",()=>state.page-1);
+        const next=button("Next page","bi-chevron-right",()=>state.page+1);
+        const last=button("Last page","bi-chevron-double-right",()=>state.pages);
         controls.append(first,prev,pageLabel,next,last);
         layout.append(label,range,controls);nav.append(layout);
         Object.assign(state,{nav,range,pageLabel,first,prev,next,last,select});

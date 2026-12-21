@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
     "use strict";
     if (window.AskPearlsNotifications) return;
     const base = "/Account/Api/notifications";
@@ -13,7 +13,7 @@
         const r = await fetch(base + path, { method, headers, credentials: "same-origin" }); if (r.status === 204) return null; const b = await r.json().catch(() => ({})); if (!r.ok) throw Error(b.message || b.title || "Notification request failed (" + r.status + ")."); return b;
     }
     let filter = "all", page = 0, cache = [], count = 0, total = 0, loading = false, epoch = 0;
-    let size = 10;
+    let size = 5;
     function showError (msg) { const e = $("apNotifError"); if (e) { e.hidden = !msg; e.textContent = msg || ""; } }
     function listRow (n) {
         const id = Number(n.id);
@@ -134,7 +134,7 @@
     async function markRead (id) { await request(`/${ id }/read`, "PUT"); await Promise.all([ loadPage(), refreshBell() ]); }
     async function markAll () { await request("/read-all", "PUT"); await Promise.all([ loadPage(), refreshBell() ]); }
     function initPage () {
-        const root = document.querySelector('.ap-notifications-page'); if (!root || root.dataset.notificationsInitialized) return; root.dataset.notificationsInitialized = "1"; filter = "all"; page = 0; size = 10;
+        const root = document.querySelector('.ap-notifications-page'); if (!root || root.dataset.notificationsInitialized) return; root.dataset.notificationsInitialized = "1"; filter = "all"; page = 0; size = 5;
         root.querySelectorAll('[data-notification-filter]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.notificationFilter; page = 0; root.querySelectorAll('[data-notification-filter]').forEach(x => { const active = x === b; x.classList.toggle('active', active); x.setAttribute('aria-pressed', String(active)); }); loadPage(); }));
         const go = next => { if (!loading) { page = next; renderPage(); } };
         $("apNotifFirst")?.addEventListener("click", () => go(0));
