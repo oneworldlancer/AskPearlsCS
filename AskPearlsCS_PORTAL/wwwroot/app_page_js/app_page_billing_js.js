@@ -19,7 +19,7 @@ function usage(c){return grid(...Object.entries(labels).map(([code,label])=>{
  if(r.periodEndUtc&&Number.isFinite(Date.parse(r.periodEndUtc)))nodes.push(line('Resets (UTC)',new Date(r.periodEndUtc).toISOString().slice(0,10)));
  return card(label,...nodes);
 }));}
-function plans(root,body,d){const list=el('div',null,'ap-billing-plan-grid');for(const p of d.plans||[]){const current=d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&[p.name,p.code].some(v=>String(v).toLowerCase()===String(d.current.plan).toLowerCase());const n=card(p.name,el('strong',money(p.monthlyPriceUsd),'ap-billing-plan-price'),el('small',' / month'),el('p',p.description));n.classList.add('ap-billing-plan');if(current)n.classList.add('is-current');const features=el('ul',null,'ap-billing-plan-features');for(const l of p.limits||[])features.append(el('li',(labels[l.code]||l.code)+': '+(l.value===null?'Unlimited':fmt(l.value))));n.append(features);const allowed=!current&&d.checkoutEnabled===true&&p.monthlyPriceUsd>0&&String(d.current.plan).toLowerCase()==='free'&&typeof window.askPearlsPaddleCheckout==='function'&&!!window.Paddle;const action=btn(current?'Current plan':allowed?'Select plan':'Checkout unavailable',allowed?async()=>{const buttons=list.querySelectorAll('button:not(:disabled)');buttons.forEach(b=>b.disabled=true);try{const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;if(!token)throw Error('Missing security token');await window.askPearlsPaddleCheckout(p.code,'month',token);root.querySelector('[data-billing-status]').textContent='Checkout opened. Refresh after payment confirmation. Your plan changes only after server verification.';}catch(e){root.querySelector('[data-billing-status]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}}:null);const ranks={free:0,starter:1,professional:2,premium:3};const from=String(d.current.plan).toLowerCase(),to=String(p.code).toLowerCase();const canPreview=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[from]>0&&ranks[to]>ranks[from];const canDowngrade=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[to]>0&&ranks[from]>ranks[to]&&!d.current.cancelAtPeriodEnd;n.append(canPreview?btn('Preview upgrade',()=>previewUpgrade(root,to)):canDowngrade?btn('Preview downgrade',()=>previewDowngrade(root,to,p.name)):action);list.append(n);}body.append(list);if(!list.children.length)body.append(el('p','No plans configured.'));}
+function plans(root,body,d){const list=el('div',null,'ap-billing-plan-grid');for(const p of d.plans||[]){const current=d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&[p.name,p.code].some(v=>String(v).toLowerCase()===String(d.current.plan).toLowerCase());const n=card(p.name,el('strong',money(p.monthlyPriceUsd),'ap-billing-plan-price'),el('small',' / month'),el('p',p.description));n.classList.add('ap-billing-plan');if(current)n.classList.add('is-current');const features=el('ul',null,'ap-billing-plan-features');for(const l of p.limits||[])features.append(el('li',(labels[l.code]||l.code)+': '+(l.value===null?'Unlimited':fmt(l.value))));n.append(features);const allowed=!current&&d.checkoutEnabled===true&&p.monthlyPriceUsd>0&&String(d.current.plan).toLowerCase()==='free'&&typeof window.askPearlsPaddleCheckout==='function'&&!!window.Paddle;const action=btn(current?'Current plan':allowed?'Select plan':'Checkout unavailable',allowed?async()=>{if(previewBusy(root))return;root.dataset.checkoutBusy='1';const buttons=list.querySelectorAll('button:not(:disabled)');buttons.forEach(b=>b.disabled=true);try{const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;if(!token)throw Error('Missing security token');await window.askPearlsPaddleCheckout(p.code,'month',token);beginSubscriptionSync(p.code,'checkout',p.name);}catch(e){root.querySelector('[data-billing-status]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}finally{root.dataset.checkoutBusy='0';}}:null);const ranks={free:0,starter:1,professional:2,premium:3};const from=String(d.current.plan).toLowerCase(),to=String(p.code).toLowerCase();const canPreview=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[from]>0&&ranks[to]>ranks[from];const canDowngrade=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[to]>0&&ranks[from]>ranks[to]&&!d.current.cancelAtPeriodEnd;n.append(canPreview?btn('Preview upgrade',()=>previewUpgrade(root,to)):canDowngrade?btn('Preview downgrade',()=>previewDowngrade(root,to,p.name)):action);list.append(n);}body.append(list);if(!list.children.length)body.append(el('p','No plans configured.'));}
 // Shared, theme-aware preview dialog. Only the body scrolls; actions remain visible.
 function billingPreviewDialog(root,title,kind){
  const dialog=el('dialog',null,'ap-billing-preview');
@@ -41,7 +41,7 @@ function billingPreviewDialog(root,title,kind){
   open(){root.dataset.billingPreviewOpen='1';root.append(dialog);try{dialog.showModal();}catch(error){delete root.dataset.billingPreviewOpen;dialog.remove();throw error;}}
  };
 }
-const previewBusy=root=>root.dataset.billingPreviewOpen==='1'||root.dataset.upgradeBusy==='1'||root.dataset.downgradeBusy==='1';
+const previewBusy=root=>!!pendingSync||root.dataset.busy==='1'||root.dataset.checkoutBusy==='1'||root.dataset.billingPreviewOpen==='1'||root.dataset.upgradeBusy==='1'||root.dataset.downgradeBusy==='1';
 const planName=value=>({starter:'Starter',professional:'Professional',premium:'Premium'})[value]||String(value||'');
 function previewSection(title,...rows){
  const section=el('section',null,'ap-billing-preview-section');
@@ -97,7 +97,7 @@ async function previewUpgrade(root,plan){
    try{
     const response=await fetch('/Account/Api/subscription-upgrade/confirm/'+encodeURIComponent(plan),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',RequestVerificationToken:token},body:JSON.stringify({amountMinor:i.balanceMinor,currency:i.currency})});
     if(response.status!==202)throw Error('Upgrade not confirmed ('+response.status+'). Refresh and contact support if pending; do not repeat payment.');
-    dialog.close();status.textContent='Upgrade submitted. Awaiting verified payment. Refresh shortly.';
+    dialog.close();beginSubscriptionSync(plan,'upgrade');
    }catch(e){dialog.close();status.textContent=e.message;}
   },true);
   confirm.disabled=!(a.action==='charge'&&i.currency==='USD'&&Number.isSafeInteger(Number(i.balanceMinor))&&Number(i.balanceMinor)>0);
@@ -145,7 +145,7 @@ async function previewDowngrade(root,plan,name){
     try{
      const response=await fetch('/Account/Api/subscription-downgrade/confirm/'+encodeURIComponent(plan),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',RequestVerificationToken:token},body:JSON.stringify({nextAmountMinor:d.nextAmountMinor,currency:d.currency,nextBilledAt:d.nextBilledAt,currentPlan:d.currentPlan,acceptImmediateAccessAndNoCredit:true})});
      if(response.status!==202)throw Error('Downgrade not confirmed ('+response.status+'). Refresh and contact support if pending; do not repeat the request.');
-     dialog.close();status.textContent='Downgrade submitted. Awaiting verified provider update. Refresh shortly.';
+     dialog.close();beginSubscriptionSync(plan,'downgrade',name);
     }catch(e){dialog.close();status.textContent=e.message;}
    },true);
    confirm.disabled=true;consent.addEventListener('change',()=>{if(!consent.disabled)confirm.disabled=!consent.checked;});
@@ -164,7 +164,122 @@ function pageBillingLists(body){
  const table=body.querySelector('[data-ap-billing-page-rows]');if(table)window.AskPearlsListPager?.sync(table,{rows:':scope > tr',anchor:table.closest('.table-responsive'),label:table.dataset.apBillingPageRows||'Transactions'});
  const history=body.querySelector('[data-ap-billing-history-rows]');if(history)window.AskPearlsListPager?.sync(history,{rows:':scope > p:not(.ap-history-empty)',label:'Subscriptions'});
 }
-async function load(root){if(root.dataset.busy==='1')return;root.dataset.busy='1';const status=root.querySelector('[data-billing-status]'),body=root.querySelector('[data-billing-content]'),refresh=root.querySelector('[data-billing-refresh]');if(refresh)refresh.disabled=true;status.textContent='Loading account information…';try{const r=await fetch('/Account/Api/billing/overview',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!r.ok)throw Error('Request failed ('+r.status+')');const d=await r.json();if(!root.isConnected)return;const c=d.current;if(!c)throw Error('Subscription unavailable');body.replaceChildren();status.textContent='';switch(root.dataset.billingSection){case 'subscription':body.append(card('Current plan',el('strong',c.plan),line('Status',c.status),line('Period ends',date(c.currentPeriodEndUtc)),nav('View plans','subscription-plans')),usage(c),subscriptionHistory(d.history||[]));break;case 'subscription-plans':plans(root,body,d);break;case 'subscription-usage':body.append(usage(c));break;case 'billing-payments':body.append(grid(card('Payment provider',el('p',d.paymentStatus)),card('Subscription',line('Plan',c.plan),line('Period ends',date(c.currentPeriodEndUtc)))),card('Payment history',await transactionTable(root,false)));break;case 'billing-invoices':body.append(card('Invoices & receipts',await transactionTable(root,true)));break;case 'billing-settings':{const manage=btn('Open secure billing portal',()=>openDocument(root,manage,'/portal',true));body.append(card('Payment settings',el('p','Manage your payment methods and subscription through Paddle.'),manage));}break;}pageBillingLists(body);}catch(e){status.textContent='Unable to load billing information. '+e.message;}finally{root.dataset.busy='0';if(refresh)refresh.disabled=false;}}
+// Wait for the authenticated server overview, never the checkout/confirm response.
+const SYNC_INTERVAL=3000, SYNC_TIMEOUT=120000, CHECKOUT_TIMEOUT=300000, REQUEST_TIMEOUT=12000;
+let pendingSync=null,syncRevision=0;
+const renderedBilling=new WeakSet();
+const activeBillingRoots=()=>Array.from(document.querySelectorAll('[data-billing-section]')).filter(root=>root.isConnected&&root.querySelector('[data-billing-content]')&&root.querySelector('[data-billing-status]'));
+const normalizePlan=v=>String(v??'').trim().toLowerCase();
+function verifiedTarget(data,pending){
+ const current=data?.current;
+ return current?.isProvisioned===true&&normalizePlan(current.status)==='active'&&pending.targets.includes(normalizePlan(current.plan));
+}
+function setSyncStatus(root,message,kind){
+ const status=root.querySelector('[data-billing-status]');
+ if(!status)return;
+ status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ if(status.textContent!==message)status.textContent=message;
+ status.dataset.billingSyncState=kind;
+}
+function lockPlanActions(root){
+ if(root.dataset.billingSection!=='subscription-plans')return;
+ root.querySelector('[data-billing-content]')?.querySelectorAll('button').forEach(button=>{button.disabled=true;});
+}
+function waitingMessage(p){
+ return p.kind==='checkout'?'Complete checkout. Checking automatically for your verified subscription…':'Your '+p.kind+' was submitted. Waiting for server verification…';
+}
+function setPendingStatus(p,message,kind){
+ for(const root of activeBillingRoots()){lockPlanActions(root);setSyncStatus(root,message,kind);}
+}
+async function fetchOverview(signal){
+ const r=await fetch('/Account/Api/billing/overview',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},...(signal?{signal}:{})});
+ if(!r.ok){const e=Error('Request failed ('+r.status+')');e.status=r.status;throw e;}
+ const d=await r.json();if(!d?.current)throw Error('Subscription unavailable');return d;
+}
+async function renderBilling(root,d){
+ if(!root.isConnected)return;
+ const body=root.querySelector('[data-billing-content]'),c=d.current;
+ if(!body)return;
+ body.replaceChildren();
+ switch(root.dataset.billingSection){case 'subscription':body.append(card('Current plan',el('strong',c.plan),line('Status',c.status),line('Period ends',date(c.currentPeriodEndUtc)),nav('View plans','subscription-plans')),usage(c),subscriptionHistory(d.history||[]));break;case 'subscription-plans':plans(root,body,d);break;case 'subscription-usage':body.append(usage(c));break;case 'billing-payments':body.append(grid(card('Payment provider',el('p',d.paymentStatus)),card('Subscription',line('Plan',c.plan),line('Period ends',date(c.currentPeriodEndUtc)))),card('Payment history',await transactionTable(root,false)));break;case 'billing-invoices':body.append(card('Invoices & receipts',await transactionTable(root,true)));break;case 'billing-settings':{const manage=btn('Open secure billing portal',()=>openDocument(root,manage,'/portal',true));body.append(card('Payment settings',el('p','Manage your payment methods and subscription through Paddle.'),manage));}break;}pageBillingLists(body);
+ renderedBilling.add(root);
+}
+function beginSubscriptionSync(plan,kind,name){
+ if(pendingSync)return;
+ const p={targets:[...new Set([normalizePlan(plan),normalizePlan(name||planName(plan))])],name:name||planName(plan),kind,deadline:Date.now()+(kind==='checkout'?CHECKOUT_TIMEOUT:SYNC_TIMEOUT),timer:null,flight:null,paused:false};
+ pendingSync=p;syncRevision++;
+ setPendingStatus(p,waitingMessage(p),'pending');
+ scheduleSync(p,0);
+}
+function scheduleSync(p,delay){
+ if(pendingSync!==p||p.paused)return;
+ clearTimeout(p.timer);p.timer=setTimeout(()=>{p.timer=null;void checkSubscriptionSync(p);},delay);
+}
+function pauseSync(p,message){
+ p.paused=true;clearTimeout(p.timer);p.timer=null;
+ setPendingStatus(p,message,'pending');
+}
+function checkSubscriptionSync(p){
+ if(pendingSync!==p)return Promise.resolve();
+ if(p.flight)return p.flight;
+ clearTimeout(p.timer);p.timer=null;
+ const work=async()=>{
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT);
+  let d,authFailed=false;
+  try{d=await fetchOverview(controller.signal);}
+  catch(e){authFailed=e.status===401||e.status===403;}
+  finally{clearTimeout(timeout);}
+  if(pendingSync!==p)return;
+  if(d&&verifiedTarget(d,p)){
+   // The webhook has committed the requested active plan. Rebuild visible billing UI.
+   pendingSync=null;syncRevision++;clearTimeout(p.timer);
+   for(const root of activeBillingRoots()){
+    try{await renderBilling(root,d);setSyncStatus(root,'Your '+p.name+' subscription is now active.','success');}
+    catch(e){setSyncStatus(root,'Your '+p.name+' subscription is active. Some billing details could not be loaded.','success');}
+   }
+   return;
+  }
+  if(d){
+   // A newly mounted section may need its current, still-verified data.
+   for(const root of activeBillingRoots()){
+    if(!renderedBilling.has(root)){
+     try{await renderBilling(root,d);}catch(e){/* retry on the next read */}
+    }
+   }
+  }
+  if(authFailed){pauseSync(p,'Sign in again to check your subscription. Do not repeat an unverified payment.');return;}
+  if(Date.now()>=p.deadline){pauseSync(p,p.kind==='checkout'?'Checkout verification has not arrived yet. Refresh to check again; do not start another payment until the status is known.':'Verification is taking longer than expected. Refresh to check again; do not repeat the payment or plan change.');return;}
+  setPendingStatus(p,d?waitingMessage(p):'Unable to check right now. Retrying automatically…','pending');
+ };
+ p.flight=work().finally(()=>{p.flight=null;if(pendingSync===p&&!p.paused)scheduleSync(p,SYNC_INTERVAL);});
+ return p.flight;
+}
+async function load(root){
+ if(root.dataset.busy==='1')return;
+ if(pendingSync){
+  const p=pendingSync;
+  if(p.paused){p.paused=false;p.deadline=Date.now()+SYNC_TIMEOUT;}
+  lockPlanActions(root);setSyncStatus(root,waitingMessage(p),'pending');
+  return checkSubscriptionSync(p);
+ }
+ root.dataset.busy='1';
+ const revision=syncRevision;
+ const status=root.querySelector('[data-billing-status]'),refresh=root.querySelector('[data-billing-refresh]');
+ if(refresh)refresh.disabled=true;
+ status.textContent='Loading account information…';
+ try{
+  const d=await fetchOverview();
+  if(!root.isConnected)return;
+  // Do not overwrite a newly submitted operation with an older response.
+  if(pendingSync){lockPlanActions(root);setSyncStatus(root,waitingMessage(pendingSync),'pending');return;}
+  if(revision!==syncRevision){if(!renderedBilling.has(root)){root.dataset.busy='0';await load(root);}return;}
+  await renderBilling(root,d);
+  if(pendingSync){lockPlanActions(root);setSyncStatus(root,waitingMessage(pendingSync),'pending');}
+  else {status.textContent='';delete status.dataset.billingSyncState;}
+ }catch(e){if(revision===syncRevision&&!pendingSync)status.textContent='Unable to load billing information. '+e.message;}
+ finally{root.dataset.busy='0';if(refresh)refresh.disabled=false;}
+}
 const initialized=new WeakSet();function scan(){document.querySelectorAll('[data-billing-section]').forEach(root=>{if(initialized.has(root))return;if(!root.querySelector('[data-billing-status]')||!root.querySelector('[data-billing-content]'))return;initialized.add(root);root.querySelector('[data-billing-refresh]')?.addEventListener('click',()=>load(root));load(root);});}function start(){if(window.__askPearlsBillingObserver)return;window.__askPearlsBillingObserver=new MutationObserver(scan);window.__askPearlsBillingObserver.observe(document.body,{childList:true,subtree:true});scan();}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();})();
 
 
