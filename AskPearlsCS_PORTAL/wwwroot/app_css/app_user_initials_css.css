@@ -1,0 +1,31 @@
+/* Match the Account & Settings profile initials; keep the header compact. */
+.user-dropdown .ap-user-initials {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    border: 0;
+    background: linear-gradient(135deg, #0da88b, #087f68);
+    color: #fff;
+    font-family: inherit;
+    font-weight: 800;
+    line-height: 1;
+    user-select: none;
+    overflow: hidden;
+}
+.user-dropdown .user-avatar.ap-user-initials {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    border-radius: 9px;
+    font-size: 12px;
+}
+.user-dropdown .user-menu-avatar.ap-user-initials {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 16px;
+}

@@ -10,10 +10,48 @@
     function token () { return document.querySelector('.ap-notifications-page input[name="__RequestVerificationToken"]')?.value || document.querySelector('input[name="__RequestVerificationToken"]')?.value || ""; }
     async function request (path, method = "GET") {
         const headers = { Accept: "application/json" }; if (method !== "GET") { const t = token(); if (!t) throw Error("Security token unavailable. Refresh the page."); headers.RequestVerificationToken = t; }
-        const r = await fetch(base + path, { method, headers, credentials: "same-origin" }); if (r.status === 204) return null; const b = await r.json().catch(() => ({})); if (!r.ok) throw Error(b.message || b.title || "Notification request failed (" + r.status + ")."); return b;
+        const r = await fetch(base + path, { method, headers, credentials: "same-origin", cache: "no-store" }); if (r.status === 204) return null; const b = await r.json().catch(() => ({})); if (!r.ok) throw Error(b.message || b.title || "Notification request failed (" + r.status + ")."); return b;
     }
     let filter = "all", page = 0, cache = [], count = 0, total = 0, loading = false, epoch = 0;
-    let size = 5;
+    let size = 5, countEpoch = 0, dropdownEpoch = 0, polling = false;
+    // One authoritative unread count for every Portal notification surface.
+    function applyUnreadCount (n) {
+        count = n;
+        const label = n > 99 ? "99+" : String(n);
+        const bell = document.querySelector('.notification-dropdown');
+        const badge = bell?.querySelector('.header-badge');
+        if (badge) { badge.hidden = n === 0; badge.textContent = label; }
+        const status = bell?.querySelector('.notification-header span');
+        if (status) status.textContent = `${ n } unread`;
+        document.querySelectorAll('[data-ap-notifications-count]').forEach(node => {
+            node.hidden = n === 0; node.textContent = label;
+        });
+        const summary = $("apNotifSummary");
+        if (summary) summary.textContent = `${ count } unread · ${ total } ${ filter === "all" ? "total" : "matching" }`;
+        const markAllButton = $("apNotifMarkAll");
+        if (markAllButton) markAllButton.disabled = n === 0;
+    }
+    async function readUnreadCount () {
+        const seq = ++countEpoch;
+        const data = await request('/unread-count');
+        const n = Number(data?.count);
+        if (!Number.isSafeInteger(n) || n < 0 || data?.count == null)
+            throw Error("Invalid unread notification count.");
+        // Older responses (including a poll started before a read operation)
+        // cannot overwrite the newest request's result.
+        if (seq === countEpoch) applyUnreadCount(n);
+        return count;
+    }
+    function dropdownOpen () {
+        return document.querySelector('.notification-dropdown button[data-bs-toggle="dropdown"]')?.getAttribute('aria-expanded') === 'true';
+    }
+    async function afterRead () {
+        ++countEpoch;
+        // Immediately refresh shared counters before reloading the history.
+        await refreshBell({ syncList: false });
+        if (document.querySelector('.ap-notifications-page')) await loadPage();
+        if (dropdownOpen()) await refreshDropdown();
+    }
     function showError (msg) { const e = $("apNotifError"); if (e) { e.hidden = !msg; e.textContent = msg || ""; } }
     function listRow (n) {
         const id = Number(n.id);
@@ -42,7 +80,7 @@
             try {
                 await request(`/${ Number(n.id) }/read`, "PUT");
                 n.isRead = true;
-                await Promise.all([ loadPage(), refreshBell() ]);
+                await afterRead();
             } catch (e) { showError(e.message); }
         }
     }
@@ -109,12 +147,12 @@
         $("apNotifMarkAll").disabled = count === 0;
     }
 
-    async function loadPage () {
+    async function loadPage ({ background = false } = {}) {
         const root = document.querySelector('.ap-notifications-page');
         if (!root) return;
         const seq = ++epoch;
         loading = true; showError(""); setPagingBusy(true);
-        $("apNotifList").innerHTML = '<div class="ap-n-empty">Loading notifications…</div>';
+        if (!background) $("apNotifList").innerHTML = '<div class="ap-n-empty">Loading notifications…</div>';
         try {
             // Existing API uses skip/take. Keep complete history in memory for read/unread filters.
             let all = [], offset = 0, known = Infinity; const batch = 100;
@@ -126,20 +164,22 @@
                 all.push(...items); offset += items.length;
                 if (!items.length || items.length < batch) break;
             }
-            const unread = await request("/unread-count");
+            await readUnreadCount();
             if (seq !== epoch || !root.isConnected) return;
-            cache = all; count = Number(unread.count) || 0;
+            cache = all;
             renderPage();
         } catch (e) {
             if (seq === epoch && root.isConnected) {
-                showError(e.message); $("apNotifList").innerHTML = '<div class="ap-n-empty">Could not load notifications.</div>';
+                showError(e.message);
+                if (background) { renderPage(); return; }
+                $("apNotifList").innerHTML = '<div class="ap-n-empty">Could not load notifications.</div>';
                 $("apNotifPageLabel").textContent = "Unavailable";
                 if ($("apNotifRange")) $("apNotifRange").textContent = "";
             }
         } finally { if (seq === epoch) loading = false; }
     }
-    async function markRead (id) { await request(`/${ id }/read`, "PUT"); await Promise.all([ loadPage(), refreshBell() ]); }
-    async function markAll () { await request("/read-all", "PUT"); await Promise.all([ loadPage(), refreshBell() ]); }
+    async function markRead (id) { await request(`/${ id }/read`, "PUT"); await afterRead(); }
+    async function markAll () { await request("/read-all", "PUT"); await afterRead(); }
     function initPage () {
         const root = document.querySelector('.ap-notifications-page'); if (!root || root.dataset.notificationsInitialized) return; root.dataset.notificationsInitialized = "1"; filter = "all"; page = 0; size = 5;
         root.querySelectorAll('[data-notification-filter]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.notificationFilter; page = 0; root.querySelectorAll('[data-notification-filter]').forEach(x => { const active = x === b; x.classList.toggle('active', active); x.setAttribute('aria-pressed', String(active)); }); loadPage(); }));
@@ -173,11 +213,52 @@
         initReader();
         loadPage();
     }
-    async function refreshBell () { const bell = document.querySelector('.notification-dropdown'); if (!bell) return; try { const data = await request('/unread-count'); const n = Math.max(0, Number(data.count) || 0); const badge = bell.querySelector('.header-badge'); if (badge) { badge.hidden = n === 0; badge.textContent = n > 99 ? '99+' : String(n); } const status = bell.querySelector('.notification-header span'); if (status) status.textContent = `${ n } unread`; const mobile = document.querySelector('.mobile-header-menu [data-ap-notifications-count]'); if (mobile) { mobile.hidden = n === 0; mobile.textContent = n > 99 ? '99+' : String(n); } } catch (e) { console.warn('Notification badge unavailable', e); } }
-    async function refreshDropdown () { const bell = document.querySelector('.notification-dropdown'); if (!bell) return; const list = bell.querySelector('.notification-list'); if (!list) return; list.innerHTML = '<div class="ap-n-empty">Loading…</div>'; try { const d = await request('?skip=0&take=6'); const items = Array.isArray(d.items) ? d.items : []; list.innerHTML = items.length ? items.map(n => `<button type="button" class="ap-notification-menu-item ${ n.isRead ? '' : 'unread' }" data-bell-read="${ Number(n.id) }"><strong>${ esc(n.title || 'Notification') }</strong><small>${ esc(n.message || '') }</small><time>${ esc(date(n.createdAtUtc)) }</time></button>`).join('') : '<div class="ap-n-empty">No notifications yet.</div>'; } catch (e) { list.innerHTML = '<div class="ap-n-empty">Notifications unavailable.</div>'; } }
+    async function refreshBell ({ syncList = true } = {}) {
+        try {
+            const before = count;
+            await readUnreadCount();
+            const root = document.querySelector('.ap-notifications-page');
+            // Compare with loaded rows too, so an event arriving during a
+            // paged history request is picked up on the next poll.
+            if (syncList && root?.dataset.notificationsInitialized && !loading &&
+                cache.filter(n => !n.isRead).length !== count)
+                await loadPage({ background: true });
+            if (syncList && before !== count && dropdownOpen()) await refreshDropdown();
+        } catch (e) { console.warn('Notification badge unavailable', e); }
+    }
+    async function refreshDropdown () {
+        const bell = document.querySelector('.notification-dropdown');
+        const list = bell?.querySelector('.notification-list');
+        if (!list) return;
+        const seq = ++dropdownEpoch;
+        try {
+            const d = await request('?skip=0&take=6');
+            if (seq !== dropdownEpoch) return;
+            const items = Array.isArray(d.items) ? d.items : [];
+            list.innerHTML = items.length ? items.map(n => `<button type="button" class="ap-notification-menu-item ${ n.isRead ? '' : 'unread' }" data-bell-read="${ Number(n.id) }"><strong>${ esc(n.title || 'Notification') }</strong><small>${ esc(n.message || '') }</small><time>${ esc(date(n.createdAtUtc)) }</time></button>`).join('') : '<div class="ap-n-empty">No notifications yet.</div>';
+        } catch (e) {
+            if (seq === dropdownEpoch) list.innerHTML = '<div class="ap-n-empty">Notifications unavailable.</div>';
+        }
+    }
+    async function pollUnread () {
+        if (document.hidden || polling) return;
+        polling = true;
+        try { await refreshBell(); } finally { polling = false; }
+    }
     function openSection () { if (typeof window.loadPortalSection === 'function') window.loadPortalSection('notifications'); else { const link = document.querySelector('#askPearlsSidebar [data-page="notifications"]'); if (link) link.click(); else location.href = '/Dashboard'; } }
-    function initBell () { const bell = document.querySelector('.notification-dropdown'); if (!bell || bell.dataset.notificationsInitialized) return; bell.dataset.notificationsInitialized = '1'; const btn = bell.querySelector('button[data-bs-toggle="dropdown"]'); btn?.addEventListener('click', () => { refreshDropdown(); refreshBell(); }); bell.querySelector('.notification-list')?.addEventListener('click', async e => { const b = e.target.closest('[data-bell-read]'); if (!b) return; try { await request(`/${ b.dataset.bellRead }/read`, 'PUT'); await refreshBell(); openSection(); } catch (err) { console.error(err); } }); bell.querySelector('[data-notification-action="mark-all-read"]')?.addEventListener('click', async e => { e.preventDefault(); try { await request('/read-all', 'PUT'); await refreshBell(); await refreshDropdown(); if (document.querySelector('.ap-notifications-page')) loadPage(); } catch (err) { console.error(err); } }); bell.querySelector('.notification-footer a')?.addEventListener('click', e => { e.preventDefault(); openSection(); }); refreshBell(); setInterval(() => { if (!document.hidden) refreshBell(); }, 60000); }
-    function boot () { initBell(); initPage(); const target = $('apMainContent'); if (target) { new MutationObserver(() => initPage()).observe(target, { childList: true, subtree: false }); } document.querySelectorAll('.mobile-header-menu a[data-ap-notifications-link]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openSection(); })); }
+    function initBell () { const bell = document.querySelector('.notification-dropdown'); if (!bell || bell.dataset.notificationsInitialized) return; bell.dataset.notificationsInitialized = '1'; const btn = bell.querySelector('button[data-bs-toggle="dropdown"]'); btn?.addEventListener('click', () => { refreshDropdown(); refreshBell(); }); bell.querySelector('.notification-list')?.addEventListener('click', async e => { const b = e.target.closest('[data-bell-read]'); if (!b) return; try { await request(`/${ b.dataset.bellRead }/read`, 'PUT'); await afterRead(); openSection(); } catch (err) { console.error(err); } }); bell.querySelector('[data-notification-action="mark-all-read"]')?.addEventListener('click', async e => { e.preventDefault(); try { await request('/read-all', 'PUT'); await afterRead(); } catch (err) { console.error(err); } }); bell.querySelector('.notification-footer a')?.addEventListener('click', e => { e.preventDefault(); openSection(); }); } 
+    function boot () {
+        initBell(); initPage();
+        const target = $('apMainContent');
+        if (target) new MutationObserver(() => initPage()).observe(target, { childList: true, subtree: false });
+        document.querySelectorAll('.mobile-header-menu a[data-ap-notifications-link]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openSection(); }));
+        if (document.querySelector('.notification-dropdown') || document.querySelector('[data-ap-notifications-count]')) {
+            pollUnread();
+            setInterval(pollUnread, 15000);
+            window.addEventListener('focus', pollUnread);
+            document.addEventListener('visibilitychange', pollUnread);
+        }
+    }
     window.AskPearlsNotifications = { refreshBell, refreshDropdown, loadPage }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 

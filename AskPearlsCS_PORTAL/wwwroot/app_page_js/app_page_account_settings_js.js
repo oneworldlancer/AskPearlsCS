@@ -513,6 +513,7 @@
             updateNonEssentialNotifications();
             savedSettings = currentSettings();
             settingsLoaded = true;
+            window.AskPearlsUserAvatar?.setProfile(data.settings);
             applySubscription(data.subscription);
             updateDirtyState();
             if ($("asNavBottomMessage")) $("asNavBottomMessage").textContent =
@@ -753,6 +754,7 @@
                 }
                 keys.forEach(k => { savedSettings[ k ] = verified.settings[ k ]; });
                 setSettings({ ...currentSettings(), ...pickKeys(verified.settings, keys) });
+                if (payload.saveSection === "profile") window.AskPearlsUserAvatar?.setProfile(verified.settings);
             }
             updateDirtyState();
             showToast(activeSection === "profile" ? "Profile saved." :

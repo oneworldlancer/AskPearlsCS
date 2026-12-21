@@ -207,6 +207,7 @@
     <link rel="stylesheet" href="~/app_css/askpearls_header_theme_fix.css" asp-append-version="true" />
    
     <link rel="stylesheet"      href="~/app_css/askpearls_portal_responsive_header.css"       asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_css/app_user_initials_css.css" asp-append-version="true" />
 
    </head>
 
@@ -407,6 +408,25 @@
                     var email = User.FindFirst(AskPearlsClaimTypes.ASKPEARLS_USER_EMAIL)?.Value
                                 ?? User.Identity?.Name
                                 ?? "";
+                    var firstName = User.FindFirst(AskPearlsClaimTypes.ASKPEARLS_USER_FIRST_NAME)?.Value?.Trim() ?? "";
+                    var lastName = User.FindFirst(AskPearlsClaimTypes.ASKPEARLS_USER_LAST_NAME)?.Value?.Trim() ?? "";
+                    if (firstName == "0") firstName = "";
+                    if (lastName == "0") lastName = "";
+                    var initials = "AP";
+                    if (firstName.Length > 0 && lastName.Length > 0)
+                    {
+                        initials = System.Globalization.StringInfo.GetNextTextElement(firstName)
+                            + System.Globalization.StringInfo.GetNextTextElement(lastName);
+                    }
+                    else
+                    {
+                        var fallbackName = firstName.Length > 0 ? firstName :
+                            lastName.Length > 0 ? lastName : email.Split('@')[0].Trim();
+                        var elements = new System.Globalization.StringInfo(fallbackName);
+                        if (elements.LengthInTextElements >= 2)
+                            initials = elements.SubstringByTextElements(0, 2);
+                    }
+                    initials = initials.ToUpperInvariant();
                 }
 
                 <div class="header-action-wrap dropdown user-dropdown">
@@ -414,9 +434,7 @@
                             type="button"
                             data-bs-toggle="dropdown"
                             aria-expanded="false">
-                        <img src="../MemberView/assets/img/profile-img.webp"
-                             alt="User"
-                             class="user-avatar">
+                        <span class="user-avatar ap-user-initials" data-ap-user-initials aria-hidden="true">@initials</span>
 
                         <div class="user-brief">
                             <span class="user-name" title="@email">@email</span>
@@ -428,9 +446,7 @@
 
                     <div class="dropdown-menu dropdown-menu-end user-menu">
                         <div class="user-menu-header d-none">
-                            <img src="../MemberView/assets/img/profile-img.webp"
-                                 alt="User"
-                                 class="user-menu-avatar">
+                            <span class="user-menu-avatar ap-user-initials" data-ap-user-initials aria-hidden="true">@initials</span>
 
                             <div class="user-menu-info">
                                 <div class="user-menu-name">
@@ -1689,6 +1705,7 @@
 <script src="~/app_page_js/app_widget_version_helper_js.js"           asp-append-version="true"></script>
 
 <script src="~/app_page_js/app_page_notifications_js.js" asp-append-version="true"></script>
+<script src="~/app_js/app_user_initials_js.js" asp-append-version="true"></script>
 <link href="~/app_css/app_notifications_css.css" rel="stylesheet" asp-append-version="true" />
 <script src="~/app_js/app_notifications_js.js" asp-append-version="true"></script>
 <link href="~/app_css/app_inventory_pagination.css" rel="stylesheet" asp-append-version="true" />
