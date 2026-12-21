@@ -39,6 +39,13 @@ public sealed class Notification_Service : INotification_Service
         if (!string.IsNullOrEmpty(url) && url != "0" &&
             (!url.StartsWith('/') || url.StartsWith("//") || url.Contains('\\') || url.Any(char.IsControl)))
             throw new ArgumentException("ActionUrl must be a relative internal Portal path.");
+        var widgetKey = NotificationWidgetKey.Normalize(request.WidgetPublicKey);
+        if (!string.IsNullOrWhiteSpace(request.WidgetPublicKey) && widgetKey is null)
+            throw new ArgumentException("Invalid WidgetPublicKey.");
+        if (widgetKey is not null && !string.IsNullOrWhiteSpace(request.Value) &&
+            request.Value.Trim() != "0" && request.Value.Trim() != widgetKey)
+            throw new ArgumentException("NotificationValue cannot contain a different identifier when WidgetPublicKey is supplied.");
+
         var preferences = await _repository.GetPreferencesAsync(recipient, ct);
         var type = request.Type.Trim().ToLowerInvariant();
 
@@ -56,6 +63,7 @@ public sealed class Notification_Service : INotification_Service
         };
         if (!shouldCreate) return null;
 
-        return await _repository.CreateAsync(request with { RecipientOwnerUserTokenId = recipient, Type = type }, ct);
+        return await _repository.CreateAsync(request with { RecipientOwnerUserTokenId = recipient, Type = type, WidgetPublicKey = widgetKey }, ct);
     }
 }
+

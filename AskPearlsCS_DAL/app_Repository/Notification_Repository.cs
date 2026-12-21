@@ -22,7 +22,7 @@ public sealed class Notification_Repository : INotification_Repository
     private static NotificationDto Map(AskpearlsPortalUserNotificationList x) => new(
         x.UnotificationId, Clean(x.NotificationTokenId), Clean(x.NotificationCode),
         Clean(x.NotificationType), Clean(x.NotificationTitle), Clean(x.NotificationMessage),
-        Clean(x.ActionUrl), x.IsRead == true, x.CreatedAtUtc, x.ReadAtUtc);
+        Clean(x.ActionUrl), x.IsRead == true, x.CreatedAtUtc, x.ReadAtUtc, NotificationWidgetKey.Normalize(x.NotificationValue));
 
     public async Task<NotificationPageDto> GetAsync(string owner, int skip, int take, CancellationToken ct)
     {
@@ -61,7 +61,7 @@ public sealed class Notification_Repository : INotification_Repository
             CompanyTokenId = DbText(request.CompanyTokenId),
             NotificationTokenId = Guid.NewGuid().ToString("N"),
             NotificationCode = DbText(request.Code),
-            NotificationValue = DbText(request.Value),
+            NotificationValue = DbText(request.WidgetPublicKey ?? request.Value),
             NotificationType = DbText(request.Type),
             NotificationText = DbText(request.Message),
             NotificationTitle = DbText(request.Title),
@@ -140,3 +140,4 @@ public sealed class Notification_Repository : INotification_Repository
         await tx.CommitAsync(ct);
     }
 }
+

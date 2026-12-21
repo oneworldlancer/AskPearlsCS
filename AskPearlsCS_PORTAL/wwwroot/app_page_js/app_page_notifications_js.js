@@ -6,7 +6,7 @@
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ c ]));
     const date = s => { if (!s) return ""; const d = new Date(s); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(); };
     const icon = t => ({ security: "bi-shield-check", widget: "bi-grid", activity: "bi-graph-up", product: "bi-stars", billing: "bi-credit-card", account: "bi-person" })[ String(t || "").toLowerCase() ] || "bi-bell";
-    const safeUrl = s => { if (!s || s === "0") return ""; try { const u = new URL(s, location.origin); return u.origin === location.origin && [ "http:", "https:" ].includes(u.protocol) ? u.pathname + u.search + u.hash : ""; } catch { return ""; } };
+    let relatedDestination = null;
     function token () { return document.querySelector('.ap-notifications-page input[name="__RequestVerificationToken"]')?.value || document.querySelector('input[name="__RequestVerificationToken"]')?.value || ""; }
     async function request (path, method = "GET") {
         const headers = { Accept: "application/json" }; if (method !== "GET") { const t = token(); if (!t) throw Error("Security token unavailable. Refresh the page."); headers.RequestVerificationToken = t; }
@@ -33,10 +33,10 @@
         if (subject) subject.value = "Regarding: " + (n.title || "Notification");
         showReaderView("read");
         const related = $("apNotificationReaderAction");
-        const url = safeUrl(n.actionUrl);
-        related.hidden = !url;
-        if (url) related.href = url;
-        else related.removeAttribute("href");
+        relatedDestination = window.AskPearlsNotificationNavigation?.resolve(n) || null;
+        related.hidden = !relatedDestination;
+        related.disabled = true; // Enable only after Bootstrap finishes showing the modal.
+        $("apNotificationReaderActionLabel").textContent = relatedDestination?.label || "";
         bootstrap.Modal.getOrCreateInstance(el).show();
         if (!n.isRead) {
             try {
@@ -71,7 +71,14 @@
             const status = $("apNotificationSupportStatus");
             if (status) status.textContent = "Email delivery is not configured yet. Your message has not been sent.";
         });
+        modal.addEventListener("shown.bs.modal", () => {
+            const related = $("apNotificationReaderAction");
+            if (related) related.disabled = !relatedDestination;
+        });
         modal.addEventListener("hidden.bs.modal", () => {
+            relatedDestination = null;
+            const related = $("apNotificationReaderAction");
+            if (related) { related.hidden = true; related.disabled = true; }
             const status = $("apNotificationSupportStatus");
             if (status) status.textContent = "";
         });
@@ -145,7 +152,24 @@
         $("apNotifMarkAll")?.addEventListener("click", async () => { try { await markAll(); } catch (e) { showError(e.message); } });
         $("apNotifList")?.addEventListener("click", async e => { const b = e.target.closest('[data-n-read]'); if (!b) return; b.disabled = true; try { await markRead(b.dataset.nRead); } catch (err) { showError(err.message); b.disabled = false; } });
         $("apNotifList")?.addEventListener("click", e => { const b = e.target.closest('[data-n-view]'); if (b) { e.preventDefault(); viewNotification(b.dataset.nView); } });
-        $("apNotificationReaderAction")?.addEventListener("click", () => { const el = $("apNotificationReader"); if (el && window.bootstrap?.Modal) bootstrap.Modal.getInstance(el)?.hide(); });
+        $("apNotificationReaderAction")?.addEventListener("click", e => {
+            e.preventDefault();
+            const destination = relatedDestination;
+            const modal = $("apNotificationReader");
+            if (!destination || !modal || typeof window.loadPortalSection !== "function") return;
+            const instance = window.bootstrap?.Modal?.getInstance(modal);
+            if (!instance) return;
+            e.currentTarget.disabled = true;
+            // Bootstrap must remove the backdrop and body scroll lock before
+            // the SPA replaces the modal's DOM.
+            modal.addEventListener("hidden.bs.modal", () => {
+                window.loadPortalSection(destination.section, {
+                    notification: true,
+                    widgetPublicKey: destination.widgetPublicKey
+                });
+            }, { once: true });
+            instance.hide();
+        });
         initReader();
         loadPage();
     }
