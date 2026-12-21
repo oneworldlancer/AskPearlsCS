@@ -150,6 +150,9 @@ builder.Services.AddScoped<
     ApiJwtToken_Service>();
 
 builder.Services.AddScoped<ApiAccessTokenService>();
+// The trusted Portal authentication callback creates sign-in notifications.
+builder.Services.AddScoped<INotification_Repository, Notification_Repository>();
+builder.Services.AddScoped<INotification_Service, Notification_Service>();
 
 
 // ============================================================

@@ -1,19 +1,19 @@
-﻿using AskPearlsCS_DAL.app_Repository;
+using AskPearlsCS_DAL.app_Repository;
 
 using AskPearlsCS_DOMAIN.app_ContractsManager;
 using AskPearlsCS_DOMAIN.app_Helpers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AskPearlsCS_BLL.app_Service;
 
-public sealed class AccountSettings_Service : IAccountSettings_Service
+public sealed class AccountSettings_Service(IAccountSettings_Repository _repository, IServiceScopeFactory scopes, ILogger<AccountSettings_Service> logger) : IAccountSettings_Service
 {
-    private readonly IAccountSettings_Repository _repository;
-    public AccountSettings_Service(IAccountSettings_Repository repository) => _repository = repository;
 
     public Task<AccountSettingsResponse?> GetAsync(string userId, CancellationToken ct = default) =>
         _repository.GetAsync(Owner(userId), ct);
 
-    public Task<AccountSettingsResponse?> SaveAsync(string userId, AccountSettingsUpdateRequest? request, CancellationToken ct = default)
+    public async Task<AccountSettingsResponse?> SaveAsync(string userId, AccountSettingsUpdateRequest? request, CancellationToken ct = default)
     {
         var owner = Owner(userId);
         if (request is null) throw new ArgumentException("Account settings are required.");
@@ -48,7 +48,12 @@ public sealed class AccountSettings_Service : IAccountSettings_Service
                 !string.IsNullOrEmpty(uri.UserInfo)))
                 throw new ArgumentException("Enter a valid public HTTPS organization logo URL.");
         }
-        return _repository.SaveAsync(owner, normalized, ct);
+        var result = await _repository.SaveAsync(owner, normalized, ct);
+        if (section == "profile" && result?.Success == true)
+            await NotificationDelivery.TryCreateAsync(scopes, logger, new(
+                owner, "PROFILE_UPDATED", "account", "Account Profile Updated",
+                "Your AskPearls account profile was updated successfully."));
+        return result;
     }
 
     private static string Owner(string? value) =>

@@ -1,14 +1,14 @@
-﻿using AskPearlsCS_DAL.app_Repository;
+using AskPearlsCS_DAL.app_Repository;
 
 using AskPearlsCS_DOMAIN.app_ContractsManager;
 using AskPearlsCS_DOMAIN.app_Service;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AskPearlsCS_BLL.app_Service;
 
-public sealed class Notification_Service : INotification_Service
+public sealed class Notification_Service(INotification_Repository _repository, IServiceScopeFactory scopes, ILogger<Notification_Service> logger) : INotification_Service
 {
-    private readonly INotification_Repository _repository;
-    public Notification_Service(INotification_Repository repository) => _repository = repository;
     private static string Owner(string? owner) =>
         !string.IsNullOrWhiteSpace(owner) && owner.Trim() != "0"
             ? owner.Trim() : throw new ArgumentException("Invalid owner token.");
@@ -23,7 +23,13 @@ public sealed class Notification_Service : INotification_Service
     public async Task<NotificationPreferencesDto> SavePreferencesAsync(string owner, NotificationPreferencesDto preferences, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        await _repository.SavePreferencesAsync(Owner(owner), preferences, ct);
+        var recipient = Owner(owner);
+        var previous = await _repository.GetPreferencesAsync(recipient, ct);
+        await _repository.SavePreferencesAsync(recipient, preferences, ct);
+        if (previous != preferences)
+            await NotificationDelivery.TryCreateAsync(scopes, logger, new(
+                recipient, "NOTIFICATION_SETTINGS_UPDATED", "account", "Notification Preferences Updated",
+                "Your AskPearls notification preferences were updated successfully."));
         return preferences;
     }
     public async Task<NotificationDto?> CreateAsync(NotificationCreateRequest request, CancellationToken ct = default)

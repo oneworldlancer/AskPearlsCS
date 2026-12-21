@@ -75,7 +75,11 @@ public sealed partial class Subscription_Repository : ISubscription_Repository
                 if (string.IsNullOrWhiteSpace((string?)property.GetValue(row))) property.SetValue(row, "0");
             }
             _db.AskpearlsPortalUserSubscriptionLists.Add(row);
-            await _db.SaveChangesAsync(ct);
+            // Billing notices are essential in Notification_Service. Keep the
+            // initial subscription notification in the provisioning transaction.
+            await new Notification_Repository(_db).CreateAsync(new(
+                owner, "SUBSCRIPTION_CREATED", "billing", "Free Subscription Activated",
+                "Your free AskPearls subscription is active."), ct);
         }
         await tx.CommitAsync(ct);
         return true;

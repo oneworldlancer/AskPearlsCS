@@ -1,6 +1,8 @@
 using AskPearlsCS_PORTAL.Models;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using System.Diagnostics;
 
@@ -13,6 +15,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authorization;
 using AskPearlsCS_DOMAIN.app_Service;
 using AskPearlsCS_BLL.app_Service;
+using AskPearlsCS_DOMAIN.app_ContractsManager;
 
 namespace AskPearlsCS_PORTAL.Controllers
 {
@@ -352,6 +355,16 @@ namespace AskPearlsCS_PORTAL.Controllers
             await _signInManager.SignInAsync(
                 identityUser,
                 isPersistent: true);
+
+            // Actual successful Portal sign-in only; never alert on an unverified
+            // token, failed callback, ordinary page visit or cookie refresh.
+            await NotificationDelivery.TryCreateAsync(
+                HttpContext.RequestServices.GetRequiredService<IServiceScopeFactory>(),
+                HttpContext.RequestServices.GetRequiredService<ILogger<HomeController>>(),
+                new NotificationCreateRequest(
+                    userModel.OwnerUserTokenID, "ACCOUNT_SECURITY_ALERT", "security",
+                    "New Account Sign-in",
+                    "A successful Google sign-in to your AskPearls account was recorded. If this was not you, contact support."));
 
 
             //////////      await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
