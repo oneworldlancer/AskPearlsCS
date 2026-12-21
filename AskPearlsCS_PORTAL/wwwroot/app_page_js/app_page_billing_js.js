@@ -20,18 +20,93 @@ function usage(c){return grid(...Object.entries(labels).map(([code,label])=>{
  return card(label,...nodes);
 }));}
 function plans(root,body,d){const list=el('div',null,'ap-billing-plan-grid');for(const p of d.plans||[]){const current=d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&[p.name,p.code].some(v=>String(v).toLowerCase()===String(d.current.plan).toLowerCase());const n=card(p.name,el('strong',money(p.monthlyPriceUsd),'ap-billing-plan-price'),el('small',' / month'),el('p',p.description));n.classList.add('ap-billing-plan');if(current)n.classList.add('is-current');const features=el('ul',null,'ap-billing-plan-features');for(const l of p.limits||[])features.append(el('li',(labels[l.code]||l.code)+': '+(l.value===null?'Unlimited':fmt(l.value))));n.append(features);const allowed=!current&&d.checkoutEnabled===true&&p.monthlyPriceUsd>0&&String(d.current.plan).toLowerCase()==='free'&&typeof window.askPearlsPaddleCheckout==='function'&&!!window.Paddle;const action=btn(current?'Current plan':allowed?'Select plan':'Checkout unavailable',allowed?async()=>{const buttons=list.querySelectorAll('button:not(:disabled)');buttons.forEach(b=>b.disabled=true);try{const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;if(!token)throw Error('Missing security token');await window.askPearlsPaddleCheckout(p.code,'month',token);root.querySelector('[data-billing-status]').textContent='Checkout opened. Refresh after payment confirmation. Your plan changes only after server verification.';}catch(e){root.querySelector('[data-billing-status]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}}:null);const ranks={free:0,starter:1,professional:2,premium:3};const from=String(d.current.plan).toLowerCase(),to=String(p.code).toLowerCase();const canPreview=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[from]>0&&ranks[to]>ranks[from];const canDowngrade=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[to]>0&&ranks[from]>ranks[to]&&!d.current.cancelAtPeriodEnd;n.append(canPreview?btn('Preview upgrade',()=>previewUpgrade(root,to)):canDowngrade?btn('Preview downgrade',()=>previewDowngrade(root,to,p.name)):action);list.append(n);}body.append(list);if(!list.children.length)body.append(el('p','No plans configured.'));}
+// Shared, theme-aware preview dialog. Only the body scrolls; actions remain visible.
+function billingPreviewDialog(root,title,kind){
+ const dialog=el('dialog',null,'ap-billing-preview');
+ dialog.dataset.apBillingPreview=kind;
+ if(kind==='downgrade')dialog.dataset.apDowngradeDialog='1';
+ const heading=el('h2',title,'ap-billing-preview-title');heading.id='ap-billing-preview-title';
+ dialog.setAttribute('aria-labelledby',heading.id);
+ const header=el('header',null,'ap-billing-preview-header');header.append(heading);
+ const content=el('div',null,'ap-billing-preview-body');
+ const footer=el('footer',null,'ap-billing-preview-footer');
+ const close=btn('×',()=>dialog.close());close.className='ap-billing-preview-close';
+ close.setAttribute('aria-label','Close preview');header.append(close);
+ dialog.append(header,content,footer);
+ let submitting=false;
+ dialog.addEventListener('cancel',event=>{if(submitting)event.preventDefault();});
+ dialog.addEventListener('close',()=>{delete root.dataset.billingPreviewOpen;dialog.remove();},{once:true});
+ return {dialog,content,footer,close,
+  setSubmitting(value){submitting=value;close.disabled=value;},
+  open(){root.dataset.billingPreviewOpen='1';root.append(dialog);try{dialog.showModal();}catch(error){delete root.dataset.billingPreviewOpen;dialog.remove();throw error;}}
+ };
+}
+const previewBusy=root=>root.dataset.billingPreviewOpen==='1'||root.dataset.upgradeBusy==='1'||root.dataset.downgradeBusy==='1';
+const planName=value=>({starter:'Starter',professional:'Professional',premium:'Premium'})[value]||String(value||'');
+function previewSection(title,...rows){
+ const section=el('section',null,'ap-billing-preview-section');
+ const list=el('dl',null,'ap-billing-preview-details');
+ for(const [label,value,variant] of rows){
+  const row=el('div',null,'ap-billing-preview-row'+(variant?' '+variant:''));
+  row.append(el('dt',label),el('dd',value??'Unavailable'));list.append(row);
+ }
+ section.append(el('h3',title),list);return section;
+}
+function previewTotal(label,value){
+ const total=el('div',null,'ap-billing-preview-total');
+ total.append(el('span',label),el('strong',value));return total;
+}
+function previewAction(label,onClick,primary=false){
+ const button=btn(label,onClick);
+ button.className='ap-billing-preview-button'+(primary?' is-primary':'');
+ return button;
+}
 async function previewUpgrade(root,plan){
- const status=root.querySelector('[data-billing-status]');if(root.dataset.upgradeBusy==='1')return;root.dataset.upgradeBusy='1';status.textContent='Retrieving Paddle upgrade preview…';
- try{const r=await fetch('/Account/Api/subscription-upgrade/preview/'+encodeURIComponent(plan),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!r.ok)throw Error('Upgrade preview unavailable ('+r.status+').');const d=await r.json();if(d.previewOnly!==true||d.targetPlan!==plan)throw Error('Invalid preview.');
- const f=(v,c)=>amount({totalMinor:v,currency:c});const a=d.summary||{},i=d.immediate||{},n=d.next||{},rec=d.recurring||{};
- const dialog=el('dialog',null,'ap-card ap-billing-card');dialog.style.cssText='max-width:min(520px,90vw);width:100%;color:inherit;background:var(--bs-body-bg,#12251e);border:1px solid #16866f;padding:24px;border-radius:16px;';
- dialog.append(el('h3','Upgrade preview: '+plan),line('New charges',f(a.chargeMinor,a.currency)),line('Prorated credit',f(a.creditMinor,a.currency)),line('Net change ('+(a.action||'unknown')+')',f(a.amountMinor,a.currency)),line('Immediate transaction balance',f(i.balanceMinor,i.currency)),line('Tax',f(i.taxMinor,i.currency)),line('Next payment',f(n.grandTotalMinor,n.currency)),line('Recurring payment',f(rec.grandTotalMinor,rec.currency)),line('Next billing date',date(d.nextBilledAt)),el('p','Confirm to charge the saved payment method. Your plan changes after verified payment.'));
- const confirm=btn('Confirm & Pay '+f(i.balanceMinor,i.currency),async()=>{const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;if(!token){status.textContent='Missing security token.';return;}confirm.disabled=true;try{const response=await fetch('/Account/Api/subscription-upgrade/confirm/'+encodeURIComponent(plan),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',RequestVerificationToken:token},body:JSON.stringify({amountMinor:i.balanceMinor,currency:i.currency})});if(response.status!==202)throw Error('Upgrade not confirmed ('+response.status+'). Refresh and contact support if pending; do not repeat payment.');dialog.close();status.textContent='Upgrade submitted. Awaiting verified payment. Refresh shortly.';}catch(e){dialog.close();status.textContent=e.message;}});
- confirm.disabled=!(a.action==='charge'&&i.currency==='USD'&&Number(i.balanceMinor)>0);dialog.append(btn('Cancel',()=>dialog.close()),confirm);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();status.textContent='';
- }catch(e){status.textContent=e.message;}finally{root.dataset.upgradeBusy='0';}}
+ const status=root.querySelector('[data-billing-status]');
+ if(previewBusy(root))return;
+ root.dataset.upgradeBusy='1';status.textContent='Retrieving Paddle upgrade preview…';
+ try{
+  const r=await fetch('/Account/Api/subscription-upgrade/preview/'+encodeURIComponent(plan),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+  if(!r.ok)throw Error('Upgrade preview unavailable ('+r.status+').');
+  const d=await r.json();
+  if(!root.isConnected)return;
+  if(d.previewOnly!==true||d.targetPlan!==plan)throw Error('Invalid preview.');
+  const f=(v,c)=>amount({totalMinor:v,currency:c});
+  const a=d.summary||{},i=d.immediate||{},n=d.next||{},rec=d.recurring||{};
+  const view=billingPreviewDialog(root,'Upgrade to '+planName(plan),'upgrade');
+  const {dialog,content,footer}=view;
+  content.append(
+   previewTotal('Amount due today',f(i.balanceMinor,i.currency)),
+   previewSection('Payment breakdown',
+    ['New charges',f(a.chargeMinor,a.currency)],
+    ['Prorated credit',f(a.creditMinor,a.currency)],
+    ['Net change ('+(a.action||'unknown')+')',f(a.amountMinor,a.currency)],
+    ['Tax (provider preview)',f(i.taxMinor,i.currency)]),
+   previewSection('Future payments',
+    ['Next payment',f(n.grandTotalMinor,n.currency)],
+    ['Recurring payment',f(rec.grandTotalMinor,rec.currency)],
+    ['Next billing date',date(d.nextBilledAt)]),
+   el('p','Confirm to charge the saved payment method. Your plan changes after verified payment.','ap-billing-preview-note')
+  );
+  const cancel=previewAction('Cancel',()=>dialog.close());
+  const confirm=previewAction('Confirm & Pay '+f(i.balanceMinor,i.currency),async()=>{
+   if(confirm.disabled)return;
+   const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;
+   if(!token){status.textContent='Missing security token.';return;}
+   confirm.disabled=true;cancel.disabled=true;view.setSubmitting(true);
+   try{
+    const response=await fetch('/Account/Api/subscription-upgrade/confirm/'+encodeURIComponent(plan),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',RequestVerificationToken:token},body:JSON.stringify({amountMinor:i.balanceMinor,currency:i.currency})});
+    if(response.status!==202)throw Error('Upgrade not confirmed ('+response.status+'). Refresh and contact support if pending; do not repeat payment.');
+    dialog.close();status.textContent='Upgrade submitted. Awaiting verified payment. Refresh shortly.';
+   }catch(e){dialog.close();status.textContent=e.message;}
+  },true);
+  confirm.disabled=!(a.action==='charge'&&i.currency==='USD'&&Number.isSafeInteger(Number(i.balanceMinor))&&Number(i.balanceMinor)>0);
+  footer.append(cancel,confirm);view.open();status.textContent='';
+ }catch(e){status.textContent=e.message;}finally{root.dataset.upgradeBusy='0';}
+}
 async function previewDowngrade(root,plan,name){
  const status=root.querySelector('[data-billing-status]');
- if(root.dataset.downgradeBusy==='1'||root.querySelector('[data-ap-downgrade-dialog]'))return;
+ if(previewBusy(root))return;
  root.dataset.downgradeBusy='1';status.textContent='Retrieving Sandbox downgrade preview…';
  try{
   const r=await fetch('/Account/Api/subscription-downgrade/preview/'+encodeURIComponent(plan),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
@@ -39,35 +114,44 @@ async function previewDowngrade(root,plan,name){
   if(!r.ok)throw Error(d?.message||'Downgrade preview unavailable ('+r.status+').');
   if(!root.isConnected)return;
   if(d?.previewOnly!==true||d.targetPlan!==plan||!Array.isArray(d.resources))throw Error('Invalid downgrade preview.');
-  const dialog=el('dialog',null,'ap-card ap-billing-card');
-  dialog.dataset.apDowngradeDialog='1';
-  dialog.style.cssText='max-width:min(560px,90vw);width:100%;max-height:85vh;overflow:auto;color:inherit;background:var(--bs-body-bg,#12251e);border:1px solid #16866f;padding:24px;border-radius:16px;';
-  dialog.append(el('h3','Downgrade to '+name),el('p','Current usage compared with the selected plan:'));
-  for(const metric of d.resources)dialog.append(line(labels[metric.code]||metric.code,fmt(metric.used)+' / '+(metric.targetLimit==null?'Unlimited':fmt(metric.targetLimit))+(metric.fits===false?' — exceeds limit':'')));
-  const cancel=btn('Cancel',()=>dialog.close());
+  const view=billingPreviewDialog(root,'Downgrade to '+(name||planName(plan)),'downgrade');
+  const {dialog,content,footer}=view;
   const valid=d.canConfirm===true&&d.billingMode==='do_not_bill'&&d.immediateAmountMinor==='0'&&d.currency==='USD'&&typeof d.nextAmountMinor==='string'&&/^\d+$/.test(d.nextAmountMinor)&&Number.isSafeInteger(Number(d.nextAmountMinor))&&Number.isFinite(Date.parse(d.nextBilledAt))&&typeof d.currentPlan==='string';
+  if(valid)content.append(previewTotal('Amount due today',amount({totalMinor:'0',currency:d.currency})));
+  content.append(previewSection('Current usage / new plan limit',...d.resources.map(metric=>[
+   labels[metric.code]||metric.code,
+   fmt(metric.used)+' / '+(metric.targetLimit==null?'Unlimited':fmt(metric.targetLimit))+(metric.fits===false?' — exceeds limit':''),
+   metric.fits===false?'is-over-limit':''
+  ])));
+  const cancel=previewAction('Cancel',()=>dialog.close());
   if(!valid){
-   dialog.append(el('p',d.message||'Downgrade is currently unavailable.'),btn('Close',()=>dialog.close()));
+   content.append(el('p',d.message||'Downgrade is currently unavailable.','ap-billing-preview-note is-warning'));
+   footer.append(previewAction('Close',()=>dialog.close()));
   }else{
-   dialog.append(line('Immediate charge',amount({totalMinor:'0',currency:d.currency})),line('Next payment (provider preview)',amount({totalMinor:d.nextAmountMinor,currency:d.currency})),line('Next billing date',date(d.nextBilledAt)),
-    el('p','Lower plan limits take effect once the provider change is verified. There is no immediate charge, refund or unused-time credit. Existing widgets and history are retained.'));
-   const consent=el('input');consent.type='checkbox';const consentLabel=el('label',null,'d-flex align-items-start gap-2');consentLabel.append(consent,el('span','I accept the immediate lower limits and no prorated credit.'));
-   const confirm=btn('Confirm downgrade',async()=>{
+   content.append(
+    previewSection('Future payments',
+     ['Next payment (provider preview)',amount({totalMinor:d.nextAmountMinor,currency:d.currency})],
+     ['Next billing date',date(d.nextBilledAt)]),
+    el('p','Lower plan limits take effect once the provider change is verified. There is no immediate charge, refund or unused-time credit. Existing widgets and history are retained.','ap-billing-preview-note')
+   );
+   const consent=el('input');consent.type='checkbox';
+   const consentLabel=el('label',null,'ap-billing-preview-consent');
+   consentLabel.append(consent,el('span','I accept the immediate lower limits and no prorated credit.'));
+   const confirm=previewAction('Confirm downgrade',async()=>{
     if(confirm.disabled||!consent.checked)return;
     const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;
     if(!token){status.textContent='Missing security token.';return;}
-    confirm.disabled=true;cancel.disabled=true;consent.disabled=true;
+    confirm.disabled=true;cancel.disabled=true;consent.disabled=true;view.setSubmitting(true);
     try{
      const response=await fetch('/Account/Api/subscription-downgrade/confirm/'+encodeURIComponent(plan),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',RequestVerificationToken:token},body:JSON.stringify({nextAmountMinor:d.nextAmountMinor,currency:d.currency,nextBilledAt:d.nextBilledAt,currentPlan:d.currentPlan,acceptImmediateAccessAndNoCredit:true})});
      if(response.status!==202)throw Error('Downgrade not confirmed ('+response.status+'). Refresh and contact support if pending; do not repeat the request.');
      dialog.close();status.textContent='Downgrade submitted. Awaiting verified provider update. Refresh shortly.';
     }catch(e){dialog.close();status.textContent=e.message;}
-   });
-   confirm.disabled=true;consent.addEventListener('change',()=>{confirm.disabled=!consent.checked;});
-   dialog.addEventListener('cancel',event=>{if(cancel.disabled)event.preventDefault();});
-   dialog.append(consentLabel,cancel,confirm);
+   },true);
+   confirm.disabled=true;consent.addEventListener('change',()=>{if(!consent.disabled)confirm.disabled=!consent.checked;});
+   content.append(consentLabel);footer.append(cancel,confirm);
   }
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();status.textContent='';
+  view.open();status.textContent='';
  }catch(e){status.textContent=e.message;}finally{root.dataset.downgradeBusy='0';}
 }
 const management='/Account/Api/billing-management';
