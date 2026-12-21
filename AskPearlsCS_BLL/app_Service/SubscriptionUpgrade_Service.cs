@@ -54,6 +54,7 @@ public sealed class SubscriptionUpgrade_Service(SubscriptionUpgrade_Repository r
             var key=await repository.ReserveAsync(owner,target,m,ct);
             var custom=new Dictionary<string,object?>();
             var old=Obj(s,"custom_data"); if(old.ValueKind==JsonValueKind.Object) foreach(var field in old.EnumerateObject()) custom[field.Name]=field.Value.Clone();
+            custom["askpearls_downgrade_id"]=null; custom["askpearls_downgrade_price"]=null;
             custom["askpearls_upgrade_id"]=key; custom["askpearls_upgrade_price"]=m.TargetPrice;
             // Never retry this mutation automatically. Ambiguous failures leave the durable reservation pending.
             await Send(HttpMethod.Patch,path,new {items=new[]{new {price_id=m.TargetPrice,quantity=1}},proration_billing_mode="prorated_immediately",on_payment_failure="prevent_change",custom_data=custom},ct);
@@ -62,3 +63,4 @@ public sealed class SubscriptionUpgrade_Service(SubscriptionUpgrade_Repository r
         return new {targetPlan=target,immediate=Totals(Obj(immediate,"details")),next=Totals(Obj(next,"details")),recurring=Totals(Obj(preview,"recurring_transaction_details")),nextBilledAt=Str(preview,"next_billed_at") ?? Str(s,"next_billed_at"),summary=new {action=Str(result,"action"),amountMinor=Str(result,"amount"),currency=Str(result,"currency_code"),creditMinor=Str(credit,"amount"),chargeMinor=Str(charge,"amount")},previewOnly=true};
     }
 }
+

@@ -116,9 +116,14 @@ public sealed class PaddleWebhook_Service(IPaddleWebhook_Repository repository, 
             if(id==null){await repository.CompleteAsync(work,null,null,ct);return true;}
             if(!Valid(id,"sub_"))throw new InvalidOperationException();
             using var doc=await Get("subscriptions/"+id,ct);var s=doc.RootElement.GetProperty("data");
+            if(Str(s,"id")!=id)throw new InvalidOperationException("Subscription ID mismatch.");
             var items=s.GetProperty("items");if(items.GetArrayLength()!=1||items[0].GetProperty("quantity").GetInt32()!=1)throw new InvalidOperationException();
             var period=Obj(s,"current_billing_period");var scheduled=Obj(s,"scheduled_change");
-            var snapshot=new PaddleSubscriptionSnapshot(id,Str(s,"customer_id")??throw new InvalidOperationException(),Str(s,"status")??throw new InvalidOperationException(),Str(Obj(items[0],"price"),"id")??throw new InvalidOperationException(),Str(Obj(s,"custom_data"),"askpearls_checkout_id"),Date(period,"starts_at"),Date(period,"ends_at"),Date(s,"next_billed_at"),Str(scheduled,"action"),Date(scheduled,"effective_at"),Date(s,"updated_at")??throw new InvalidOperationException(),s.GetRawText(),Date(s,"canceled_at"));
+            var snapshot=new PaddleSubscriptionSnapshot(id,Str(s,"customer_id")??throw new InvalidOperationException(),Str(s,"status")??throw new InvalidOperationException(),Str(Obj(items[0],"price"),"id")??throw new InvalidOperationException(),Str(Obj(s,"custom_data"),"askpearls_checkout_id"),Date(period,"starts_at"),Date(period,"ends_at"),Date(s,"next_billed_at"),Str(scheduled,"action"),Date(scheduled,"effective_at"),Date(s,"updated_at")??throw new InvalidOperationException(),s.GetRawText(),Date(s,"canceled_at"),
+                Str(Obj(s,"custom_data"),"askpearls_downgrade_id"),Str(Obj(s,"custom_data"),"askpearls_downgrade_price"),
+                Str(Obj(s,"billing_cycle"),"interval"),
+                Obj(Obj(s,"billing_cycle"),"frequency").ValueKind == JsonValueKind.Number && Obj(Obj(s,"billing_cycle"),"frequency").TryGetInt32(out var frequency) ? frequency : null,
+                Str(s,"currency_code"),Str(s,"collection_mode"));
             await repository.CompleteAsync(work,snapshot,payment,ct);
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}

@@ -57,9 +57,63 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                     p?.BillingProviderSubscriptionStatusCode, p?.ScheduledChangeAction,
                     p?.ScheduledChangeUtc, p?.CurrentPeriodEndUtc, s.Status, s.CanceledAt, DateTimeOffset.UtcNow);
                 var upgraded = false;
+                var downgraded = false;
                 var created = p == null;
                 if (p != null && p.SubscriptionPlanBillingProviderPriceTokenId != s.Price)
                 {
+                    // Downgrades are a separate no-proration workflow; never weaken the paid-upgrade checks.
+                    if (payment == null && Guid.TryParse(s.DowngradeId, out var downgradeKey) && s.DowngradePrice == s.Price)
+                    {
+                        var reservation = await checkouts.SingleOrDefaultAsync(x =>
+                            x.AccountType == "portal" && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" &&
+                            x.BillingCheckoutTokenId == downgradeKey.ToString("D") &&
+                            x.BillingCheckoutStatusCode == SubscriptionDowngradePolicy.Pending,ct);
+                        if (reservation == null || reservation.OwnerUserTokenId != p.OwnerUserTokenId ||
+                            reservation.SubscriptionTokenId != p.SubscriptionTokenId ||
+                            reservation.ProviderSubscriptionTokenId != s.Id || reservation.ProviderCustomerTokenId != s.Customer ||
+                            reservation.ProviderPriceId != s.Price || reservation.CurrencyCode != p.CurrencyCode ||
+                            reservation.CurrencyCode != s.Currency || reservation.BillingPeriodCode != "month" ||
+                            p.BillingPeriodCode != "month" || s.BillingInterval != "month" || s.BillingFrequency != 1 ||
+                            s.CollectionMode != "automatic" || s.Status != "active" || s.ScheduledAction != null ||
+                            s.End == null || s.End != p.CurrentPeriodEndUtc || s.Start != p.CurrentPeriodStartUtc ||
+                            s.Next != p.CurrentPeriodEndUtc || s.End <= DateTimeOffset.UtcNow ||
+                            reservation.CreatedUtc == null || s.Updated.UtcDateTime < reservation.CreatedUtc.Value.AddMinutes(-1))
+                            throw new InvalidOperationException("Verified downgrade reservation required.");
+                        var plans = db.Set<AskpearlsPortalApplicationSubscriptionPlanList>();
+                        var fromPlan = await plans.SingleAsync(x => x.AccountType == "portal" && x.SubscriptionPlanTokenId == p.SubscriptionPlanTokenId,ct);
+                        var toPlan = await plans.SingleAsync(x => x.AccountType == "portal" && x.SubscriptionPlanTokenId == reservation.SubscriptionPlanTokenId && x.IsActive == true && x.IsVisible == true,ct);
+                        var targetPrice = await db.Set<AskpearlsPortalApplicationSubscriptionPlanPriceList>().SingleAsync(x =>
+                            x.AccountType == "portal" && x.SubscriptionPlanBillingPaymentCode == "paddle" && x.SubscriptionPlanBillingPaymentEnvironment == "Sandbox" &&
+                            x.SubscriptionPlanBillingProviderPriceTokenId == s.Price && x.SubscriptionPlanTokenId == reservation.SubscriptionPlanTokenId &&
+                            x.SubscriptionPlanProviderTokenId == reservation.SubscriptionPlanProviderTokenId && x.SubscriptionPlanPriceTokenId == reservation.SubscriptionPlanPriceTokenId &&
+                            x.SubscriptionPlanBillingProviderProductTokenId == reservation.ProviderProductId && x.SubscriptionPlanBillingIntervalCode == "month" &&
+                            x.SubscriptionPlanBillingIntervalFrequency == 1 && x.CurrencyCode == reservation.CurrencyCode && x.SubscriptionPlanPriceAmountMinor == reservation.ExpectedAmountMinor &&
+                            x.IsActive == true && x.IsVisible == true,ct);
+                        if (fromPlan.SubscriptionPlanMonthlyPriceUsd is not decimal fromAmount ||
+                            toPlan.SubscriptionPlanMonthlyPriceUsd is not decimal toAmount ||
+                            !SubscriptionDowngradePolicy.IsDowngrade(fromPlan.SubscriptionPlanCode,toPlan.SubscriptionPlanCode,fromAmount,toAmount) ||
+                            targetPrice.SubscriptionPlanPriceAmountMinor is not long targetMinor || targetMinor/100m != toAmount)
+                            throw new InvalidOperationException("Downgrade target mapping changed.");
+                        var previous = await db.Set<AskpearlsPortalUserSubscriptionList>().SingleAsync(x =>
+                            x.AccountType == "portal" && x.OwnerUserTokenId == p.OwnerUserTokenId && x.SubscriptionTokenId == p.SubscriptionTokenId &&
+                            x.SubscriptionStatus == "active",ct);
+                        // Reflect verified provider state even if usage rose during the external request.
+                        // Preserve all widgets/data and all historical subscription rows.
+                        previous.SubscriptionStatus = "superseded"; previous.ActiveStatus = "superseded";
+                        previous.SubscriptionCurrentPeriodEndUtc = s.Updated.UtcDateTime.ToString("O");
+                        previous.SubscriptionUpdatedAtUtc = DateTime.UtcNow.ToString("O");
+                        p.SubscriptionTokenId = Guid.NewGuid().ToString("N");
+                        p.SubscriptionPlanTokenId = reservation.SubscriptionPlanTokenId;
+                        p.SubscriptionPlanProviderTokenId = reservation.SubscriptionPlanProviderTokenId;
+                        p.SubscriptionPlanBillingProviderPriceTokenId = s.Price;
+                        p.SubscriptionPlanBillingProviderProductTokenId = reservation.ProviderProductId;
+                        reservation.SubscriptionTokenId = p.SubscriptionTokenId;
+                        reservation.BillingCheckoutStatusCode = SubscriptionDowngradePolicy.Completed;
+                        reservation.CompletedUtc = DateTime.UtcNow; reservation.UpdatedDate = DateTime.UtcNow;
+                        downgraded = true;
+                    }
+                    else
+                    {
                     if(upgrade == null || payment == null || upgrade.BillingCheckoutStatusCode!="upgrade_pending" || upgrade.OwnerUserTokenId!=p.OwnerUserTokenId || upgrade.ProviderSubscriptionTokenId!=s.Id || upgrade.ProviderCustomerTokenId!=s.Customer || upgrade.ProviderPriceId!=s.Price || payment.Price!=s.Price || payment.Subscription!=s.Id || payment.Customer!=s.Customer || payment.Currency!=upgrade.CurrencyCode || payment.UnitAmount!=upgrade.ExpectedAmountMinor || s.Status!="active") throw new InvalidOperationException("Verified upgrade payment required.");
                     upgraded = true;
                     notices.Add(new(p.OwnerUserTokenId!, "PAYMENT_COMPLETED", "billing",
@@ -68,6 +122,7 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                     previous.SubscriptionStatus="superseded"; previous.ActiveStatus="superseded"; previous.SubscriptionCurrentPeriodEndUtc=s.Updated.UtcDateTime.ToString("O"); previous.SubscriptionUpdatedAtUtc=DateTime.UtcNow.ToString("O");
                     p.SubscriptionTokenId=Guid.NewGuid().ToString("N"); p.SubscriptionPlanTokenId=upgrade.SubscriptionPlanTokenId; p.SubscriptionPlanProviderTokenId=upgrade.SubscriptionPlanProviderTokenId; p.SubscriptionPlanBillingProviderPriceTokenId=s.Price; p.SubscriptionPlanBillingProviderProductTokenId=upgrade.ProviderProductId;
                     upgrade.SubscriptionTokenId=p.SubscriptionTokenId; upgrade.ProviderTransactionTokenId=payment.Id; upgrade.BillingCheckoutStatusCode="upgrade_completed"; upgrade.CompletedUtc=DateTime.UtcNow; upgrade.UpdatedDate=DateTime.UtcNow; e.ProviderTransactionTokenId=payment.Id;
+                    }
                 }
                 if (p == null)
                 {
@@ -125,17 +180,17 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                 local.SubscriptionBillingInterval = p.BillingPeriodCode; local.SubscriptionCancelAtPeriodEnd = s.ScheduledAction == "cancel" ? "1" : "0"; local.SubscriptionUpdatedAtUtc = DateTime.UtcNow.ToString("O");
                 // Compare authoritative state, not webhook event names. Repeated
                 // provider snapshots must not create duplicate account alerts.
-                if (created || upgraded || previousStatus != local.SubscriptionStatus ||
+                if (created || upgraded || downgraded || previousStatus != local.SubscriptionStatus ||
                     previousPlan != local.SubscriptionCode ||
                     (previousCancellation is "1" or "true") != (local.SubscriptionCancelAtPeriodEnd == "1"))
                 {
                     var cancelled = local.SubscriptionStatus == "canceled" || local.SubscriptionStatus == "cancelled";
                     var activated = local.SubscriptionStatus == "active" && previousStatus != "active";
-                    var code = upgraded ? "SUBSCRIPTION_UPGRADED" : periodExpired ? SubscriptionLifecycleNotificationPolicy.Expired : cancelled ? "SUBSCRIPTION_CANCELLED" :
+                    var code = downgraded ? "SUBSCRIPTION_DOWNGRADED" : upgraded ? "SUBSCRIPTION_UPGRADED" : periodExpired ? SubscriptionLifecycleNotificationPolicy.Expired : cancelled ? "SUBSCRIPTION_CANCELLED" :
                         created ? "SUBSCRIPTION_CREATED" : activated ? "SUBSCRIPTION_ACTIVATED" : "SUBSCRIPTION_UPDATED";
-                    var title = upgraded ? "Subscription Upgraded" : periodExpired ? "Subscription Expired" : cancelled ? "Subscription Cancelled" :
+                    var title = downgraded ? "Subscription Downgraded" : upgraded ? "Subscription Upgraded" : periodExpired ? "Subscription Expired" : cancelled ? "Subscription Cancelled" :
                         activated ? "Subscription Activated" : created ? "Subscription Created" : "Subscription Updated";
-                    var message = periodExpired ? $"The scheduled billing period for your AskPearls subscription ({plan.SubscriptionPlanName}) has ended." : $"Your AskPearls subscription ({plan.SubscriptionPlanName}) is {local.SubscriptionStatus}."
+                    var message = downgraded ? $"Your AskPearls subscription has changed to {plan.SubscriptionPlanName}. Its resource limits now apply. No immediate proration was requested." : periodExpired ? $"The scheduled billing period for your AskPearls subscription ({plan.SubscriptionPlanName}) has ended." : $"Your AskPearls subscription ({plan.SubscriptionPlanName}) is {local.SubscriptionStatus}."
                         + (local.SubscriptionCancelAtPeriodEnd == "1" ? " Cancellation is scheduled for the end of the billing period." : "");
                     notices.Add(new(p.OwnerUserTokenId!, code, "billing", title, message));
                 }

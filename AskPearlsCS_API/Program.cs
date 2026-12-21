@@ -140,6 +140,9 @@ builder.Services.AddScoped<    IWidgetScoring_Repository,    WidgetScoring_Repos
 builder.Services.AddScoped<    IWidgetScoring_Service,    WidgetScoring_Service>();
 
 builder.Services.AddScoped<SubscriptionUpgrade_Repository>();
+builder.Services.AddScoped<SubscriptionDowngrade_Repository>();
+builder.Services.AddHttpClient<SubscriptionDowngrade_Service>(
+    client => client.Timeout = TimeSpan.FromSeconds(30));
 
 builder.Services.AddHttpClient<SubscriptionUpgrade_Service>(
     client =>
