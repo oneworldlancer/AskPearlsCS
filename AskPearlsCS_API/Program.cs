@@ -116,6 +116,12 @@ builder.Services.AddHttpClient<PaddleWebhook_Service>(client => client.Timeout =
 
 builder.Services.AddHostedService<PaddleWebhookBackgroundWorker>();
 
+// Read-only provider verification and in-app expiry reminders; disabled unless opted in.
+builder.Services.AddScoped<SubscriptionLifecycleNotification_Repository>();
+builder.Services.AddHttpClient<SubscriptionLifecycleNotification_Service>(
+    client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddHostedService<SubscriptionLifecycleNotificationWorker>();
+
 
 
 builder.Services.AddScoped<BillingCustomer_Repository>();
@@ -403,3 +409,4 @@ app.MapGet("/api/auth/me", async (
 .RequireAuthorization();
 
 app.Run();
+

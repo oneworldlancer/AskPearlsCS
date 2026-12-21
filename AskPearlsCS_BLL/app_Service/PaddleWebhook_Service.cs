@@ -16,6 +16,59 @@ public sealed class PaddleWebhook_Service(IPaddleWebhook_Repository repository, 
         req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",options.Value.ApiKey);
         using var res=await client.SendAsync(req,ct);res.EnsureSuccessStatusCode();return JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
     }
+    // Use only verified provider data. Never trust custom_data for the recipient.
+    private static bool PositivePayment(JsonElement transaction) =>
+        long.TryParse(Str(Obj(Obj(transaction,"details"),"totals"),"grand_total"),
+            System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var total)
+        && total > 0 && Obj(transaction,"payments").ValueKind == JsonValueKind.Array
+        && Obj(transaction,"payments").EnumerateArray().Any(x => Str(x,"status") == "captured");
+    private static PaddleBillingNotice Notice(PaddleBillingNoticeKind kind, JsonElement t, string sourceId)
+    {
+        var transaction = Str(t,"id"); var customer = Str(t,"customer_id"); var subscription = Str(t,"subscription_id");
+        if (!Valid(transaction,"txn_") || !Valid(customer,"ctm_") ||
+            (subscription != null && !Valid(subscription,"sub_"))) throw new InvalidOperationException("Invalid billing mapping.");
+        return new(kind,transaction!,customer!,subscription,sourceId,PositivePayment(t));
+    }
+    private async Task<PaddleBillingNotice?> ReadBillingNotice(string type, JsonElement data, CancellationToken ct)
+    {
+        if (type == "transaction.payment_failed")
+        {
+            var id = Str(data,"id"); if (!Valid(id,"txn_")) throw new InvalidOperationException();
+            var eventPayments = Obj(data,"payments");
+            if (eventPayments.ValueKind != JsonValueKind.Array || eventPayments.GetArrayLength() == 0) throw new InvalidOperationException();
+            var latest = eventPayments[0];
+            if (Str(latest,"status") != "error" || !Guid.TryParse(Str(latest,"payment_attempt_id"),out var attempt))
+                return null;
+            using var document = await Get("transactions/"+id,ct);
+            var t = document.RootElement.GetProperty("data");
+            if (Str(t,"id") != id) throw new InvalidOperationException();
+            // Suppress obsolete decline alerts if payment already succeeded.
+            if (Str(t,"status") is "completed" or "paid" or "canceled") return null;
+            var payments = t.GetProperty("payments");
+            if (!payments.EnumerateArray().Any(x => Str(x,"status") == "error" &&
+                Guid.TryParse(Str(x,"payment_attempt_id"),out var candidate) && candidate == attempt))
+                throw new InvalidOperationException("Payment attempt not verified.");
+            return Notice(PaddleBillingNoticeKind.PaymentFailed,t,id!);
+        }
+        if (type is "adjustment.created" or "adjustment.updated")
+        {
+            var id = Str(data,"id"); if (!Valid(id,"adj_")) throw new InvalidOperationException();
+            if (Str(data,"action") != "refund") return null;
+            using var document = await Get("adjustments/"+id,ct);
+            var a = document.RootElement.GetProperty("data");
+            if (Str(a,"id") != id) throw new InvalidOperationException();
+            if (Str(a,"action") != "refund" || Str(a,"status") != "approved") return null;
+            var tid = Str(a,"transaction_id"); if (!Valid(tid,"txn_")) throw new InvalidOperationException();
+            using var transaction = await Get("transactions/"+tid,ct);
+            var t = transaction.RootElement.GetProperty("data");
+            if (Str(t,"id") != tid || Str(t,"status") != "completed" ||
+                Str(t,"customer_id") != Str(a,"customer_id") ||
+                Str(t,"subscription_id") != Str(a,"subscription_id"))
+                throw new InvalidOperationException("Refund transaction mapping mismatch.");
+            return Notice(PaddleBillingNoticeKind.RefundApproved,t,id!);
+        }
+        throw new InvalidOperationException("Unexpected billing event.");
+    }
     public async Task<bool> ProcessOneAsync(CancellationToken ct)
     {
         if(options.Value.Environment!="Sandbox"||string.IsNullOrWhiteSpace(options.Value.ApiKey))return false;
@@ -25,6 +78,11 @@ public sealed class PaddleWebhook_Service(IPaddleWebhook_Repository repository, 
             using var evt=JsonDocument.Parse(work.Payload);
             if(Str(evt.RootElement,"event_id")?.StartsWith("ntfsimevt_",StringComparison.Ordinal)==true){await repository.CompleteAsync(work,null,null,ct);return true;}
             var type=Str(evt.RootElement,"event_type")??"";var data=Obj(evt.RootElement,"data");
+            if (type is "transaction.payment_failed" or "adjustment.created" or "adjustment.updated")
+            {
+                var notice = await ReadBillingNotice(type,data,ct);
+                await repository.CompleteBillingNoticeAsync(work,notice,ct); return true;
+            }
             var id=type.StartsWith("subscription.",StringComparison.Ordinal)?Str(data,"id"):null;
             PaddlePaidTransaction? payment=null;
             if(type=="transaction.completed")
@@ -33,8 +91,14 @@ public sealed class PaddleWebhook_Service(IPaddleWebhook_Repository repository, 
                 using var transaction=await Get("transactions/"+tid,ct);var t=transaction.RootElement.GetProperty("data");
                 if(Str(t,"status")!="completed"||Str(t,"id")!=tid)throw new InvalidOperationException();
                 var custom=Obj(t,"custom_data");var origin=Str(t,"origin");
+                if (origin is "subscription_recurring" or "subscription_charge")
+                {
+                    var notice = Notice(origin == "subscription_recurring" ? PaddleBillingNoticeKind.Renewal : PaddleBillingNoticeKind.SubscriptionCharge,t,tid!);
+                    if (notice.Subscription == null) throw new InvalidOperationException("Subscription mapping required.");
+                    await repository.CompleteBillingNoticeAsync(work,notice,ct); return true;
+                }
                 var upgrade=origin=="subscription_update";var checkout=Str(custom,upgrade?"askpearls_upgrade_id":"askpearls_checkout_id");
-                if(checkout==null||(!upgrade&&(origin=="subscription_recurring"||origin=="subscription_charge"))){await repository.CompleteAsync(work,null,null,ct);return true;}
+                if(checkout==null){await repository.CompleteAsync(work,null,null,ct);return true;}
                 if(!Guid.TryParse(checkout,out var key))throw new InvalidOperationException();
                 var lines=t.GetProperty("items");JsonElement item;
                 if(upgrade)
@@ -54,7 +118,7 @@ public sealed class PaddleWebhook_Service(IPaddleWebhook_Repository repository, 
             using var doc=await Get("subscriptions/"+id,ct);var s=doc.RootElement.GetProperty("data");
             var items=s.GetProperty("items");if(items.GetArrayLength()!=1||items[0].GetProperty("quantity").GetInt32()!=1)throw new InvalidOperationException();
             var period=Obj(s,"current_billing_period");var scheduled=Obj(s,"scheduled_change");
-            var snapshot=new PaddleSubscriptionSnapshot(id,Str(s,"customer_id")??throw new InvalidOperationException(),Str(s,"status")??throw new InvalidOperationException(),Str(Obj(items[0],"price"),"id")??throw new InvalidOperationException(),Str(Obj(s,"custom_data"),"askpearls_checkout_id"),Date(period,"starts_at"),Date(period,"ends_at"),Date(s,"next_billed_at"),Str(scheduled,"action"),Date(scheduled,"effective_at"),Date(s,"updated_at")??throw new InvalidOperationException(),s.GetRawText());
+            var snapshot=new PaddleSubscriptionSnapshot(id,Str(s,"customer_id")??throw new InvalidOperationException(),Str(s,"status")??throw new InvalidOperationException(),Str(Obj(items[0],"price"),"id")??throw new InvalidOperationException(),Str(Obj(s,"custom_data"),"askpearls_checkout_id"),Date(period,"starts_at"),Date(period,"ends_at"),Date(s,"next_billed_at"),Str(scheduled,"action"),Date(scheduled,"effective_at"),Date(s,"updated_at")??throw new InvalidOperationException(),s.GetRawText(),Date(s,"canceled_at"));
             await repository.CompleteAsync(work,snapshot,payment,ct);
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
@@ -62,3 +126,4 @@ public sealed class PaddleWebhook_Service(IPaddleWebhook_Repository repository, 
         return true;
     }
 }
+

@@ -1,4 +1,6 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using AskPearlsCS_DAL.DBContext;
 using AskPearlsCS_DAL.DBModels;
 using AskPearlsCS_DOMAIN.app_ContractsManager;
@@ -43,13 +45,17 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                 e.ProviderTransactionTokenId = payment.Id;
             }
             var providers = db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>();
-            var p = await providers.SingleOrDefaultAsync(x => x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" && x.ProviderSubscriptionTokenId == s.Id, ct);
+            var p = await providers.SingleOrDefaultAsync(x => x.AccountType == "portal" && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" && x.ProviderSubscriptionTokenId == s.Id, ct);
             if (p == null || p.LastEventTokenId == null || p.LastEventTokenId == "0" || p.LastEventUtc == null || p.LastEventUtc <= s.Updated)
             {
                 var checkouts = db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>();
                 var c = p == null ? await checkouts.SingleOrDefaultAsync(x => x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" && x.AccountType == "portal" && x.BillingCheckoutTokenId == s.Checkout && x.ProviderPriceId == s.Price && x.ProviderSubscriptionTokenId == s.Id && x.BillingCheckoutStatusCode == "completed", ct) : null;
                 if (p == null && (c == null || string.IsNullOrWhiteSpace(c.OwnerUserTokenId) || c.OwnerUserTokenId == "0" || c.ProviderCustomerTokenId != s.Customer)) throw new InvalidOperationException("Verified checkout mapping required.");
                 if (p != null && p.ProviderCustomerTokenId != s.Customer) throw new InvalidOperationException("Customer mismatch.");
+                // Evaluate the prior verified schedule BEFORE overwriting it with the new snapshot.
+                var periodExpired = SubscriptionLifecycleNotificationPolicy.EndConfirmed(
+                    p?.BillingProviderSubscriptionStatusCode, p?.ScheduledChangeAction,
+                    p?.ScheduledChangeUtc, p?.CurrentPeriodEndUtc, s.Status, s.CanceledAt, DateTimeOffset.UtcNow);
                 var upgraded = false;
                 var created = p == null;
                 if (p != null && p.SubscriptionPlanBillingProviderPriceTokenId != s.Price)
@@ -123,9 +129,13 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                     previousPlan != local.SubscriptionCode ||
                     (previousCancellation is "1" or "true") != (local.SubscriptionCancelAtPeriodEnd == "1"))
                 {
-                    var code = upgraded ? "SUBSCRIPTION_UPGRADED" : created ? "SUBSCRIPTION_CREATED" : "SUBSCRIPTION_UPDATED";
-                    var title = upgraded ? "Subscription Upgraded" : created ? "Subscription Created" : "Subscription Updated";
-                    var message = $"Your AskPearls subscription ({plan.SubscriptionPlanName}) is {local.SubscriptionStatus}."
+                    var cancelled = local.SubscriptionStatus == "canceled" || local.SubscriptionStatus == "cancelled";
+                    var activated = local.SubscriptionStatus == "active" && previousStatus != "active";
+                    var code = upgraded ? "SUBSCRIPTION_UPGRADED" : periodExpired ? SubscriptionLifecycleNotificationPolicy.Expired : cancelled ? "SUBSCRIPTION_CANCELLED" :
+                        created ? "SUBSCRIPTION_CREATED" : activated ? "SUBSCRIPTION_ACTIVATED" : "SUBSCRIPTION_UPDATED";
+                    var title = upgraded ? "Subscription Upgraded" : periodExpired ? "Subscription Expired" : cancelled ? "Subscription Cancelled" :
+                        activated ? "Subscription Activated" : created ? "Subscription Created" : "Subscription Updated";
+                    var message = periodExpired ? $"The scheduled billing period for your AskPearls subscription ({plan.SubscriptionPlanName}) has ended." : $"Your AskPearls subscription ({plan.SubscriptionPlanName}) is {local.SubscriptionStatus}."
                         + (local.SubscriptionCancelAtPeriodEnd == "1" ? " Cancellation is scheduled for the end of the billing period." : "");
                     notices.Add(new(p.OwnerUserTokenId!, code, "billing", title, message));
                 }
@@ -157,4 +167,68 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
         e.LastErrorCode = "processing_error"; e.LastErrorMessage = "See restricted application logs or reconcile provider mapping.";
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
+
+    // Separate from checkout/entitlement reconciliation. Only verified facts reach this method.
+    public async Task CompleteBillingNoticeAsync(PaddleWebhookWork work, PaddleBillingNotice? notice, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var e = await Lease(work,ct); if (e == null) return;
+        if (notice != null)
+        {
+            var providers = db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>();
+            var checkouts = db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>();
+            var p = notice.Subscription == null ? null : await providers.SingleOrDefaultAsync(x =>
+                x.AccountType == "portal" && x.PaymentProviderCode == "paddle" &&
+                x.PaymentEnvironment == "Sandbox" && x.ProviderSubscriptionTokenId == notice.Subscription,ct);
+            var c = await checkouts.SingleOrDefaultAsync(x =>
+                x.AccountType == "portal" && x.PaymentProviderCode == "paddle" &&
+                x.PaymentEnvironment == "Sandbox" && x.ProviderTransactionTokenId == notice.Transaction,ct);
+            if (p != null && p.ProviderCustomerTokenId != notice.Customer)
+                throw new InvalidOperationException("Billing customer mismatch.");
+            if (c != null && (!string.IsNullOrWhiteSpace(c.ProviderCustomerTokenId) &&
+                c.ProviderCustomerTokenId != "0" && c.ProviderCustomerTokenId != notice.Customer ||
+                !string.IsNullOrWhiteSpace(c.ProviderSubscriptionTokenId) &&
+                c.ProviderSubscriptionTokenId != "0" && c.ProviderSubscriptionTokenId != notice.Subscription ||
+                p != null && c.OwnerUserTokenId != p.OwnerUserTokenId))
+                throw new InvalidOperationException("Billing checkout mapping mismatch.");
+            // Renewal/charge require a verified subscription. Checkout-only mapping is
+            // sufficient for a failed attached checkout or refund of a completed checkout.
+            var owner = p?.OwnerUserTokenId;
+            if (p == null && c != null &&
+                ((notice.Kind == PaddleBillingNoticeKind.PaymentFailed && c.BillingCheckoutStatusCode == "pending") ||
+                 (notice.Kind == PaddleBillingNoticeKind.RefundApproved && c.BillingCheckoutStatusCode is "completed" or "upgrade_completed")))
+                owner = c.OwnerUserTokenId;
+            if (string.IsNullOrWhiteSpace(owner) || owner == "0")
+                throw new InvalidOperationException("Verified billing owner mapping required.");
+            if (notice.Kind == PaddleBillingNoticeKind.Renewal)
+                await CreateBillingNoticeOnce(owner,"SUBSCRIPTION_RENEWED","Subscription Renewed",
+                    "Paddle confirmed completion of your AskPearls subscription renewal.",notice.SourceId,ct);
+            if ((notice.Kind is PaddleBillingNoticeKind.Renewal or PaddleBillingNoticeKind.SubscriptionCharge) && notice.PositivePayment)
+                await CreateBillingNoticeOnce(owner,"PAYMENT_COMPLETED","Payment Successful",
+                    "Paddle confirmed completion of your AskPearls subscription payment.",notice.SourceId,ct);
+            if (notice.Kind == PaddleBillingNoticeKind.PaymentFailed)
+                await CreateBillingNoticeOnce(owner,"PAYMENT_FAILED","Payment Failed",
+                    "A payment attempt for your AskPearls account was unsuccessful. Please review your payment settings.",notice.Transaction,ct);
+            if (notice.Kind == PaddleBillingNoticeKind.RefundApproved)
+                await CreateBillingNoticeOnce(owner,"PAYMENT_REFUNDED","Refund Approved",
+                    "Paddle approved a refund for an AskPearls payment. Please review your payment details.",notice.SourceId,ct);
+            e.OwnerUserTokenId = owner; e.ProviderTransactionTokenId = notice.Transaction;
+            e.ProviderSubscriptionTokenId = notice.Subscription; e.ProviderCustomerTokenId = notice.Customer;
+        }
+        e.ProcessingStatusCode = notice == null ? "ignored" : "processed";
+        e.ProcessedUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+    }
+
+    private async Task CreateBillingNoticeOnce(string owner,string code,string title,string message,string sourceId,CancellationToken ct)
+    {
+        // Reuse NotificationValue with a non-widget opaque 35-character key.
+        // Serializable caller transaction makes the existence check + insert atomic.
+        var key = "bn_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("paddle:Sandbox:"+code+":"+sourceId)))[..32].ToLowerInvariant();
+        if (await db.Set<AskpearlsPortalUserNotificationList>().AnyAsync(x =>
+            x.OwnerUserTokenId == owner && x.NotificationCode == code && x.NotificationValue == key,ct)) return;
+        await new Notification_Repository(db).CreateAsync(new(owner,code,"billing",title,message,Value:key),ct);
+    }
+
 }
