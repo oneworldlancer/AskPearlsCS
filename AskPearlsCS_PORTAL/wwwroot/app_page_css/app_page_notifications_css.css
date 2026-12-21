@@ -538,3 +538,21 @@ html.dark-theme .ap-notification-modal .btn-close {
         gap: 6px;
     }
 }
+
+/* Notification titles use the same interaction styling as Dashboard widget links. */
+.ap-notifications-page a.ap-n-title {
+    display: inline-block;
+    max-width: 100%;
+    color: var(--ap-text, var(--n-text, #243447));
+    text-decoration: none;
+    cursor: pointer;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.ap-notifications-page a.ap-n-title:hover,
+.ap-notifications-page a.ap-n-title:focus-visible {
+    color: var(--ap-primary, var(--n-accent, #087f6b));
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}

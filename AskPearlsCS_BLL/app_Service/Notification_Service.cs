@@ -57,6 +57,8 @@ public sealed class Notification_Service : INotification_Service
             "security" => preferences.SecurityAlerts,
             "billing" => true,
             "account" => true,
+            // Widget lifecycle confirmations respect the non-essential master switch.
+            "widget" => preferences.NonEssentialNotifications,
             "activity" => preferences.NonEssentialNotifications && preferences.ActivityReports,
             "product" => preferences.NonEssentialNotifications && preferences.ProductUpdates,
             _ => false

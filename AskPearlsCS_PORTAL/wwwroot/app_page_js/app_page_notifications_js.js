@@ -18,7 +18,7 @@
     function listRow (n) {
         const id = Number(n.id);
         if (!Number.isSafeInteger(id) || id <= 0) return "";
-        return `<article class="ap-n-item ${ n.isRead ? "" : "unread" }"><div class="ap-n-icon"><i class="bi ${ icon(n.type) }"></i></div><div class="ap-n-body"><div class="ap-n-title">${ esc(n.title || "Notification") }</div><div class="ap-n-message">${ esc(n.message || "") }</div><div class="ap-n-meta">${ esc(n.type || "General") } · ${ esc(date(n.createdAtUtc)) }</div><div class="ap-n-actions"><button type="button" class="ap-n-action" data-n-view="${ id }">View / Read message</button>${ !n.isRead ? `<button type="button" class="ap-n-action" data-n-read="${ id }">Mark as read</button>` : "" }</div></div></article>`;
+        return `<article class="ap-n-item ${ n.isRead ? "" : "unread" }"><div class="ap-n-icon"><i class="bi ${ icon(n.type) }"></i></div><div class="ap-n-body"><a href="#" class="ap-n-title" data-n-view="${ id }">${ esc(n.title || "Notification") }</a><div class="ap-n-message">${ esc(n.message || "") }</div><div class="ap-n-meta">${ esc(n.type || "General") } · ${ esc(date(n.createdAtUtc)) }</div><div class="ap-n-actions"><button type="button" class="ap-n-action" data-n-view="${ id }">View / Read message</button>${ !n.isRead ? `<button type="button" class="ap-n-action" data-n-read="${ id }">Mark as read</button>` : "" }</div></div></article>`;
     }
     async function viewNotification (id) {
         const n = cache.find(x => Number(x.id) === Number(id));
