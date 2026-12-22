@@ -1,0 +1,22 @@
+@model UsersPage
+@{ViewData["Title"]="User directory";}
+<div class="heading"><div><div class="crumb">Webmaster / Users &amp; security</div><h1>User directory</h1><p>Registered AskPearls portal accounts. Read-only administrative access.</p></div></div>
+<section class="panel">
+    <form asp-action="Users" method="get" class="search">
+        <label for="search">Search name, username or email</label>
+        <input id="search" name="search" value="@Model.Search" maxlength="256" />
+        <button class="primary" type="submit">Search</button>
+        <a asp-action="Users" class="outline">Clear</a>
+    </form>
+    <div class="table-scroll"><table><thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Account active flag</th><th>Activity</th></tr></thead><tbody>
+        @foreach(var u in Model.Rows.Take(5)){
+            <tr><td>@u.FirstName @u.LastName</td><td>@u.UserName</td><td>@u.Email</td><td>@(u.IsActive==true?"Yes":u.IsActive==false?"No":"Unknown")</td><td><a asp-action="Sessions" asp-route-id="@u.Id">View sessions</a></td></tr>
+        }
+        @if(Model.Rows.Count==0){<tr><td colspan="5">No matching users.</td></tr>}
+    </tbody></table></div>
+    <div class="pager">
+        @if(Model.Page>1){<a class="outline" asp-action="Users" asp-route-page="@(Model.Page-1)" asp-route-search="@Model.Search">Previous</a>}
+        <span>Page @Model.Page · 5 per page</span>
+        @if(Model.Rows.Count>5 && Model.Page<1000000){<a class="outline" asp-action="Users" asp-route-page="@(Model.Page+1)" asp-route-search="@Model.Search">Next</a>}
+    </div>
+</section>

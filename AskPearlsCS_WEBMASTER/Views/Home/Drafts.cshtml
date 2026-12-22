@@ -1,0 +1,25 @@
+@model DraftsPage
+@{ViewData["Title"]="Communications";}
+<div class="heading"><div><div class="crumb">Webmaster / Communications</div><h1>Communication drafts</h1><p>Prepare announcements, messages, email and newsletters. Saving a draft never delivers it.</p></div></div>
+<div class="sections">
+<section class="panel">
+<h2>Compose draft</h2>
+<form asp-action="SaveDraft" method="post" class="fields">
+<div asp-validation-summary="All" class="validation" role="alert"></div>
+<label asp-for="Edit.Channel">Channel</label>
+<select asp-for="Edit.Channel"><option value="broadcast">Real-time broadcast</option><option value="message">Portal message</option><option value="email">Email</option><option value="newsletter">Newsletter</option></select>
+<label asp-for="Edit.Subject">Subject / title</label><input asp-for="Edit.Subject" maxlength="200" required />
+<label asp-for="Edit.Body">Message</label><textarea asp-for="Edit.Body" maxlength="8000" rows="8" required></textarea>
+<button class="primary" type="submit">Save draft</button>
+</form>
+</section>
+<section class="panel"><h2>Saved drafts</h2>
+@if(Model.Rows.Count==0){<p>No drafts saved yet.</p>}
+@foreach(var d in Model.Rows.Take(5)){
+<article class="draft"><div class="draft-meta">@d.Channel · @d.CreatedUtc.ToString("yyyy-MM-dd HH:mm") UTC</div><h3>@d.Subject</h3><details><summary>Read draft</summary><p class="message">@d.Body</p></details></article>}
+<div class="pager">
+@if(Model.Page>1){<a class="outline" asp-action="Drafts" asp-route-page="@(Model.Page-1)">Previous</a>}
+<span>Page @Model.Page · 5 per page</span>
+@if(Model.Rows.Count>5 && Model.Page<1000000){<a class="outline" asp-action="Drafts" asp-route-page="@(Model.Page+1)">Next</a>}
+</div></section>
+</div>

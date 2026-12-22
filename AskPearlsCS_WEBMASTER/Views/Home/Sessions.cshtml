@@ -1,0 +1,13 @@
+@model SessionsPage
+@{ViewData["Title"]="User sessions";}
+<div class="heading"><div><div class="crumb">Webmaster / Users &amp; security</div><h1>User session history</h1><p>Account #@Model.UserId · Existing database session records, not verified live presence.</p></div><a class="outline" asp-action="Users">Back to users</a></div>
+<section class="panel">
+<div class="table-scroll"><table><thead><tr><th>Record</th><th>Recorded login</th><th>Recorded logout</th><th>Last update (UTC field)</th><th>Active flag</th></tr></thead><tbody>
+@foreach(var s in Model.Rows.Take(5)){<tr><td>@s.Id</td><td>@(s.Login?.ToString("yyyy-MM-dd HH:mm")??"—")</td><td>@(s.Logout?.ToString("yyyy-MM-dd HH:mm")??"—")</td><td>@(s.UpdatedUtc?.ToString("yyyy-MM-dd HH:mm")??"—")</td><td>@(s.IsActive==true?"Yes":s.IsActive==false?"No":"Unknown")</td></tr>}
+@if(Model.Rows.Count==0){<tr><td colspan="5">No stored session records for this account.</td></tr>}
+</tbody></table></div>
+<div class="pager">
+@if(Model.Page>1){<a class="outline" asp-action="Sessions" asp-route-id="@Model.UserId" asp-route-page="@(Model.Page-1)">Previous</a>}
+<span>Page @Model.Page · 5 per page</span>
+@if(Model.Rows.Count>5 && Model.Page<1000000){<a class="outline" asp-action="Sessions" asp-route-id="@Model.UserId" asp-route-page="@(Model.Page+1)">Next</a>}
+</div></section>

@@ -1,50 +1,54 @@
-﻿<!DOCTYPE html>
+@{
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - AskPearlsCS_WEBMASTER</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/AskPearlsCS_WEBMASTER.styles.css" asp-append-version="true" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>@ViewData["Title"] | AskPearls Webmaster</title>
+    <script src="~/js/webmaster-theme.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/css/webmaster.css" asp-append-version="true" />
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">AskPearlsCS_WEBMASTER</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+<header class="topbar">
+    <a asp-controller="Home" asp-action="Index" class="brand">
+        <img src="~/app_img/img_logo_color.png" alt="AskPearls" />
+        <span><strong>Ask<span class="accent">Pearls</span></strong><small>Capture. Engage. Convert.</small></span>
+    </a>
+    <div class="top-actions">
+        <span class="owner-label">WEBMASTER</span>
+        <button type="button" id="themeToggle" class="outline" aria-label="Switch theme">Light / dark</button>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form asp-controller="Account" asp-action="Logout" method="post"><button class="outline" type="submit">Sign out</button></form>
+        }
     </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - AskPearlsCS_WEBMASTER - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-        </div>
-    </footer>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
-    @await RenderSectionAsync("Scripts", required: false)
+</header>
+<div class="shell @(User.Identity?.IsAuthenticated == true ? "" : "anonymous")">
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <aside class="sidebar">
+            <nav aria-label="Webmaster navigation">
+                <p>PLATFORM OPERATIONS</p>
+                <a asp-controller="Home" asp-action="Index" aria-current="@(controller == "Home" && (action == "Index" || action == "Update") ? "page" : null)">Portal status &amp; audit</a>
+                <p>USERS &amp; SECURITY</p>
+                <a asp-controller="Home" asp-action="Users" aria-current="@(action == "Users" || action == "Sessions" ? "page" : null)">User directory &amp; sessions</a>
+                <p>COMMUNICATIONS</p>
+                <a asp-controller="Home" asp-action="Drafts" aria-current="@(action == "Drafts" || action == "SaveDraft" ? "page" : null)">Message &amp; campaign drafts</a>
+                <p>ADMINISTRATION</p>
+                <a asp-controller="Home" asp-action="Modules" aria-current="@(action == "Modules" ? "page" : null)">All modules &amp; roadmap</a>
+            </nav>
+        </aside>
+    }
+    <main class="content">
+        @if(TempData["Success"] is string success){<div class="notice" role="status">@success</div>}
+        @if(TempData["Error"] is string error){<div class="notice error" role="alert">@error</div>}
+        @RenderBody()
+    </main>
+</div>
+<footer><a href="https://askpearls.com">AskPearls™</a> © Copyright @DateTime.Now.Year. All Rights Reserved.</footer>
 </body>
 </html>

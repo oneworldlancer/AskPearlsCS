@@ -1,0 +1,12 @@
+@{ViewData["Title"]="Owner sign-in";}
+<section class="panel login-panel">
+    <div class="crumb">AskPearls / Webmaster</div>
+    <h1>Webmaster sign-in</h1>
+    <p>Restricted to the configured AskPearls owner account.</p>
+    @if(ViewBag.Denied==true){<div class="notice error" role="alert">Sign-in was not authorized or could not be completed.</div>}
+    @if(ViewBag.Ready==true){
+        <form asp-action="Google" method="post"><button class="primary" type="submit">Continue with Google</button></form>
+    } else {
+        <div class="notice" role="status">Webmaster authentication is not configured. Follow the local setup instructions.</div>
+    }
+</section>

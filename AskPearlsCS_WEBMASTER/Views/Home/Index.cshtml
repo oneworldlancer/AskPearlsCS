@@ -1,8 +1,39 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
-}
-
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+@model StatusPage
+@{ ViewData["Title"]="Portal status"; }
+<div class="heading"><div><div class="crumb">Webmaster / Platform operations</div><h1>Portal status</h1><p>Control availability of both AskPearls websites.</p></div><a class="outline" asp-action="Index">Refresh</a></div>
+<div class="overview">
+    <section class="panel"><h2>Current status</h2><strong class="status @(Model.Current.Code=="active"?"active":"maintenance")">@Model.Current.Code</strong><p>Last updated: @Model.Current.UpdatedUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</p></section>
+    <section class="panel"><h2>Maintenance started</h2><strong class="metric">@(Model.Current.StartUtc.HasValue ? Model.Current.StartUtc.Value.ToString("yyyy-MM-dd HH:mm")+" UTC" : "Not started")</strong><p>@(Model.Current.StartUtc == null ? "No start recorded." : "Recorded in portal status.")</p></section>
+    <section class="panel"><h2>Estimated restoration</h2><strong class="metric">@(Model.Current.EndUtc?.ToString("yyyy-MM-dd HH:mm") ?? "Not specified")</strong><p>UTC · estimate only; does not change status automatically.</p></section>
+</div>
+<div class="sections">
+    <section class="panel">
+        <h2>Change platform availability</h2>
+        <form asp-action="Update" method="post" class="fields">
+            <div asp-validation-summary="All" class="validation" role="alert"></div>
+            <input asp-for="Edit.Version" type="hidden" />
+            <label asp-for="Edit.Code">Portal status</label>
+            <select asp-for="Edit.Code"><option value="active">Active — normal operation</option><option value="maintenance">Maintenance — temporarily unavailable</option></select>
+            <label asp-for="Edit.Title">Maintenance title (optional)</label>
+            <input asp-for="Edit.Title" maxlength="200" placeholder="We'll be back shortly." />
+            <label asp-for="Edit.Message">Maintenance message (optional)</label>
+            <textarea asp-for="Edit.Message" rows="4" maxlength="4000"></textarea>
+            <label asp-for="Edit.EndUtc">Estimated end (UTC, optional)</label>
+            <input asp-for="Edit.EndUtc" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" />
+            <label class="check"><input asp-for="Edit.Confirm" /> I confirm this change affects public and portal availability.</label>
+            <button class="primary" type="submit">Save portal status</button>
+        </form>
+    </section>
+    <section class="panel"><h2>Recent Webmaster status changes</h2><p>Changes made through this console.</p>
+        @if(Model.Audit.Count==0){<p>No Webmaster status changes recorded.</p>}
+        else{
+        <div class="table-scroll"><table><thead><tr><th>Previous</th><th>New</th><th>Changed (UTC)</th></tr></thead><tbody>
+        @foreach(var item in Model.Audit.Take(5)){<tr><td>@item.PreviousCode</td><td>@item.NewCode</td><td>@item.ChangedUtc.ToString("yyyy-MM-dd HH:mm:ss")</td></tr>}
+        </tbody></table></div>}
+        <div class="pager">
+            @if(Model.Page>1){<a class="outline" asp-action="Index" asp-route-page="@(Model.Page-1)">Previous</a>}
+            <span>Page @Model.Page · 5 per page</span>
+            @if(Model.Audit.Count>5 && Model.Page<1000000){<a class="outline" asp-action="Index" asp-route-page="@(Model.Page+1)">Next</a>}
+        </div>
+    </section>
 </div>
