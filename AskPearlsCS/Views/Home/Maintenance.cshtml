@@ -51,7 +51,24 @@
                 <a class="maintenance-contact" data-maintenance-support aria-haspopup="dialog" href="mailto:HelpDesk@@AskPearls.com">Contact support</a>
             </section>
         </main>
-        <footer class="ap-footer"><span>© @DateTime.UtcNow.Year AskPearls™</span><nav aria-label="Footer"><button data-view="about">About Us</button><button data-view="contact">Contact Us</button><button data-view="privacy">Privacy Policy</button><button data-view="terms">Terms of Service</button><a href="https://developer.askpearls.com/">Developer Center</a></nav><span>AI Chat · Leads · Growth</span></footer>
+        <footer class="ap-footer ap-footer--minimal">
+            <a class="ap-footer__company" href="https://AskPearls.com" target="_blank">
+                AskPearls™
+            </a>
+            <div class="ap-footer__copyright">
+        
+                @{
+                    var _iYear = DateTime.Now.Year;
+                }
+                @* Patent Pending.  *@&copy; Copyright @{
+        
+                @_iYear.ToString()
+                                                                ;
+        
+            }
+            . All Rights Reserved.
+        </div>
+        </footer>
         <dialog class="maintenance-dialog" id="maintenance-info" aria-labelledby="maintenance-info-title">
             <div class="maintenance-dialog-header">
                 <h2 id="maintenance-info-title">Contact support</h2>

@@ -159,3 +159,81 @@ html[data-theme="dark"] .maintenance-page {
     .maintenance-page.ap-public .ap-uniform-copy { overflow: hidden; }
     .maintenance-page.ap-public .ap-uniform-slogan { text-overflow: ellipsis; overflow: hidden; max-width: 100%; }
 }
+
+/* Exact Portal index footer (maintenance only). */
+footer.ap-footer.ap-footer--minimal {
+    background-color: #f0f9f4 !important;
+    border-top: 1px solid #e0e6ed;
+    box-sizing: border-box;
+    width: 100%;
+    height: 45px;
+    min-height: 45px;
+    max-height: 45px;
+    flex: 0 0 45px;
+    margin: 0;
+    padding: 8px 16px;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    line-height: 1.2;
+    font-size: 12px;
+}
+
+.ap-footer--minimal > * {
+    margin: 0;
+    padding: 0;
+    line-height: 1.2;
+}
+
+    .ap-footer--minimal .ap-footer__company {
+        display: inline-block;
+        color: #168443;
+        font-weight: 600;
+        text-decoration: underline;
+   }
+
+        .ap-footer--minimal .ap-footer__company:hover {
+            color: #0F6B35;
+        }
+
+    .ap-footer--minimal .ap-footer__copyright {
+        color: #374151;
+    }
+
+/* Dark theme */
+html[data-theme="dark"] .ap-footer--minimal,
+body[data-theme="dark"] .ap-footer--minimal {
+    background: #0C211A !important;
+    color: #E5E7EB;
+    border-top-color: #24433A;
+}
+
+    html[data-theme="dark"] .ap-footer--minimal .ap-footer__company,
+    body[data-theme="dark"] .ap-footer--minimal .ap-footer__company {
+        color: #25D366;
+    }
+
+        html[data-theme="dark"] .ap-footer--minimal .ap-footer__company:hover,
+        body[data-theme="dark"] .ap-footer--minimal .ap-footer__company:hover {
+            color: #65E99A;
+        }
+
+    html[data-theme="dark"] .ap-footer--minimal .ap-footer__copyright,
+    body[data-theme="dark"] .ap-footer--minimal .ap-footer__copyright {
+        /* color: #ff0000;*/
+        color: #E5E7EB;
+    }
+
+@media (max-width: 576px) {
+    footer.ap-footer.ap-footer--minimal {
+        padding: 8px 12px;
+        font-size: 11px;
+    }
+}
+
+/* Neutralize the public index link sizing so the Portal responsive size is inherited. */
+.maintenance-page.ap-public .ap-footer--minimal .ap-footer__company {
+    font-size: inherit;
+}
