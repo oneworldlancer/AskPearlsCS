@@ -45,10 +45,27 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M4.9 8.5A8 8 0 0 1 18 5.8L20 8M4 16l2 2.2A8 8 0 0 0 19.1 15.5"/></svg>
                     Try again
                 </a>
-                <a class="maintenance-contact" data-maintenance-support href="mailto:HelpDesk@@AskPearls.com">Contact support</a>
+                <a class="maintenance-contact" data-maintenance-support aria-haspopup="dialog" href="mailto:HelpDesk@@AskPearls.com">Contact support</a>
             </section>
         </main>
         <partial name="_IndexFooterModel" />
+        <dialog class="maintenance-dialog" id="maintenance-info" aria-labelledby="maintenance-info-title">
+            <div class="maintenance-dialog-header">
+                <h2 id="maintenance-info-title">Contact support</h2>
+                <form method="dialog"><button class="maintenance-dialog-close" aria-label="Close dialog" type="submit" autofocus>×</button></form>
+            </div>
+            <section data-maintenance-panel="contact" data-title="Contact support">
+                <p>Need help while AskPearls is undergoing maintenance? Email our support team.</p>
+                <label for="maintenance-support-email">Support email</label>
+                <input id="maintenance-support-email" type="text" value="HelpDesk@@AskPearls.com" readonly />
+                <div class="maintenance-dialog-actions">
+                    <a class="maintenance-retry" href="mailto:HelpDesk@@AskPearls.com">Open email</a>
+                    <button class="maintenance-retry" type="button" data-copy-support>Copy email</button>
+                </div>
+                <p class="maintenance-copy-status" role="status" aria-live="polite"></p>
+            </section>
+
+        </dialog>
     </div>
 </body>
 </html>
