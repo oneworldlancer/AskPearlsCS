@@ -1,3 +1,4 @@
+using AskPearlsCS_Maintenance;
 
 using AskPearlsCS_DOMAIN.app_Identity;
 
@@ -185,6 +186,11 @@ builder.Services
 // 8. MVC
 // ============================================================
 
+// Database-controlled maintenance mode (read-only status lookup).
+builder.Services.AddScoped<IPortalStatus_Repository>(_ =>
+    new PortalStatus_Repository(builder.Configuration.GetConnectionString("ASKPEARLSDB")));
+builder.Services.AddScoped<IPortalStatus_Service, PortalStatus_Service>();
+
 builder.Services.AddControllersWithViews();
 
 
@@ -236,6 +242,9 @@ app.UseHttpsRedirection();
 
 app.UseRouting();
 
+// Gate MVC requests, while leaving mapped static assets available.
+app.UseMiddleware<PortalMaintenanceMiddleware>();
+
 // Load ASP.NET Core Session
 app.UseSession();
 
@@ -268,3 +277,4 @@ app.MapControllerRoute(
 // ============================================================
 
 app.Run();
+

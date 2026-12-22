@@ -203,6 +203,8 @@
     const SYNC_INTERVAL = 3000, SYNC_TIMEOUT = 120000, CHECKOUT_TIMEOUT = 300000, REQUEST_TIMEOUT = 12000;
     let pendingSync = null, syncRevision = 0;
     const renderedBilling = new WeakSet();
+    const renderedOverview = new WeakMap();
+    const loadGeneration = new WeakMap();
     const activeBillingRoots = () => Array.from(document.querySelectorAll('[data-billing-section]')).filter(root => root.isConnected && root.querySelector('[data-billing-content]') && root.querySelector('[data-billing-status]'));
     const normalizePlan = v => String(v ?? '').trim().toLowerCase();
     function verifiedTarget (data, pending) {
@@ -237,6 +239,7 @@
         body.replaceChildren();
         switch (root.dataset.billingSection) { case 'subscription': body.append(currentSubscription(root, c), usage(c), subscriptionHistory(d.history || [])); break; case 'subscription-plans': plans(root, body, d); break; case 'subscription-usage': body.append(usage(c)); break; case 'billing-payments': body.append(grid(card('Payment provider', el('p', d.paymentStatus)), card('Subscription', line('Plan', c.plan), line('Period ends', date(c.currentPeriodEndUtc)))), card('Payment history', await transactionTable(root, false))); break; case 'billing-invoices': body.append(card('Invoices & receipts', await transactionTable(root, true))); break; case 'billing-settings': { const manage = btn('Manage billing in Paddle', () => openDocument(root, manage, '/portal', true)); body.append(card('Payment settings', el('p', 'Manage your payment methods and subscription through Paddle.'), manage)); } break; }pageBillingLists(body);
         renderedBilling.add(root);
+        renderedOverview.set(root, overviewFingerprint(root, d));
     }
     function beginSubscriptionSync (plan, kind, name, cancelAtPeriodEnd) {
         if (pendingSync) return;
@@ -303,6 +306,7 @@
             return checkSubscriptionSync(p);
         }
         root.dataset.busy = '1';
+        loadGeneration.set(root, (loadGeneration.get(root) || 0) + 1);
         const revision = syncRevision;
         const status = root.querySelector('[data-billing-status]'), refresh = root.querySelector('[data-billing-refresh]');
         if (refresh) refresh.disabled = true;
@@ -319,7 +323,59 @@
         } catch (e) { if (revision === syncRevision && !pendingSync) status.textContent = 'Unable to load billing information. ' + e.message; }
         finally { root.dataset.busy = '0'; if (refresh) refresh.disabled = false; }
     }
-    const initialized = new WeakSet(); function scan () { document.querySelectorAll('[data-billing-section]').forEach(root => { if (initialized.has(root)) return; if (!root.querySelector('[data-billing-status]') || !root.querySelector('[data-billing-content]')) return; initialized.add(root); root.querySelector('[data-billing-refresh]')?.addEventListener('click', () => load(root)); load(root); }); } function start () { if (window.__askPearlsBillingObserver) return; window.__askPearlsBillingObserver = new MutationObserver(scan); window.__askPearlsBillingObserver.observe(document.body, { childList: true, subtree: true }); scan(); } if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+    // Paddle can renew or modify a subscription independently of the current tab.
+    // Read the same authenticated overview in the background; never submit a mutation.
+    const PASSIVE_INTERVAL = 15000;
+    const passiveSections = new Set(['subscription', 'subscription-plans', 'subscription-usage']);
+    let passiveFlight = null;
+    function overviewFingerprint (root, data) {
+        switch (root.dataset.billingSection) {
+            case 'subscription': return JSON.stringify([data.current, data.history || []]);
+            case 'subscription-plans': return JSON.stringify([data.current, data.plans || [], data.checkoutEnabled]);
+            case 'subscription-usage': return JSON.stringify(data.current);
+            default: return null;
+        }
+    }
+    function eligibleForPassiveRefresh (root) {
+        return !document.hidden && root.isConnected && passiveSections.has(root.dataset.billingSection) &&
+            renderedBilling.has(root) && !previewBusy(root);
+    }
+    function refreshPassiveBilling () {
+        if (passiveFlight) return passiveFlight;
+        const roots = activeBillingRoots().filter(eligibleForPassiveRefresh)
+            .map(root => ({ root, generation: loadGeneration.get(root) || 0 }));
+        if (!roots.length) return Promise.resolve();
+        const revision = syncRevision;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+        passiveFlight = (async () => {
+            try {
+                const data = await fetchOverview(controller.signal);
+                if (revision !== syncRevision || pendingSync) return;
+                for (const { root, generation } of roots) {
+                    if (!eligibleForPassiveRefresh(root) || generation !== (loadGeneration.get(root) || 0)) continue;
+                    const next = overviewFingerprint(root, data);
+                    if (next === renderedOverview.get(root)) continue;
+                    await renderBilling(root, data);
+                    // Preserve messages from existing checkout / cancellation verification.
+                    // No renewal-success claim is inferred just from a changed end date.
+                }
+            } catch (error) {
+                // Keep the last verified display intact on transient/auth/network errors.
+                // The next visible-page poll or manual refresh can recover.
+            } finally { clearTimeout(timeout); passiveFlight = null; }
+        })();
+        return passiveFlight;
+    }
+    function startPassiveBilling () {
+        setInterval(() => void refreshPassiveBilling(), PASSIVE_INTERVAL);
+        window.addEventListener('focus', () => void refreshPassiveBilling());
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) void refreshPassiveBilling();
+        });
+    }
+    const initialized = new WeakSet(); function scan () { document.querySelectorAll('[data-billing-section]').forEach(root => { if (initialized.has(root)) return; if (!root.querySelector('[data-billing-status]') || !root.querySelector('[data-billing-content]')) return; initialized.add(root); root.querySelector('[data-billing-refresh]')?.addEventListener('click', () => load(root)); load(root); }); } function start () { if (window.__askPearlsBillingObserver) return; window.__askPearlsBillingObserver = new MutationObserver(scan); window.__askPearlsBillingObserver.observe(document.body, { childList: true, subtree: true }); scan(); startPassiveBilling(); } if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();
+
 
 

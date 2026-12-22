@@ -1,0 +1,108 @@
+/* Maintenance content only. Header/logo geometry comes from existing index CSS. */
+.maintenance-page {
+    --maintenance-accent: #16866f;
+    --maintenance-link: #087744;
+}
+
+html[data-theme="dark"] .maintenance-page {
+    --maintenance-accent: #16d696;
+    --maintenance-link: #36df91;
+}
+
+.maintenance-page > .maintenance-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.maintenance-content {
+    width: min(1380px, calc(100% - 64px));
+    margin: auto;
+    padding: clamp(32px, 6vh, 76px) 0;
+}
+.maintenance-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--text);
+    background: var(--surface);
+    margin: 0 0 22px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.maintenance-dot {
+    display: inline-block;
+    flex: 0 0 9px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #e4a11b;
+}
+.maintenance-title {
+    max-width: 980px;
+    margin: 0;
+    color: var(--text);
+    font-size: clamp(38px, 5.3vw, 74px);
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 1.08;
+    overflow-wrap: anywhere;
+}
+.maintenance-title span { color: var(--maintenance-accent); }
+.maintenance-message {
+    max-width: 660px;
+    margin: 23px 0 20px;
+    font-size: clamp(16px, 1.45vw, 20px);
+    color: var(--muted);
+    line-height: 1.62;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+.maintenance-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text);
+    margin: 0 0 18px;
+    font-size: 15px;
+    font-weight: 600;
+}
+.maintenance-status .maintenance-dot { background: var(--maintenance-accent); }
+.maintenance-estimate { color: var(--muted); line-height: 1.5; margin: 0 0 18px; font-size: 14px; }
+.maintenance-retry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 22px;
+    border: 1px solid var(--maintenance-link);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 16px;
+}
+.maintenance-retry:hover { background: var(--surface-soft); color: var(--text); }
+.maintenance-retry svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.maintenance-contact { display: block; width: fit-content; margin-top: 16px; color: var(--maintenance-link); text-decoration: underline; text-underline-offset: 3px; font-size: 15px; font-weight: 600; }
+.maintenance-page a:focus-visible { outline: 3px solid var(--maintenance-accent); outline-offset: 3px; }
+/* Reserve header/footer; scroll content only when necessary. */
+.maintenance-page.sign-in-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.maintenance-page.ap-public { background: var(--page); }
+.maintenance-page.ap-public .ap-footer { justify-content: center; }
+.maintenance-page.ap-public .ap-footer > span { display: inline; text-align: center; }
+@media (max-width: 900px) {
+    .maintenance-content { width: min(660px, calc(100% - 32px)); padding: 32px 0; }
+    .maintenance-title { font-size: clamp(34px, 7.5vw, 53px); }
+}
+@media (max-width: 540px) {
+    .maintenance-title { font-size: clamp(32px, 8.5vw, 42px); }
+    .maintenance-message { margin: 18px 0; font-size: 16px; }
+}

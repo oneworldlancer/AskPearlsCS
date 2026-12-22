@@ -10,4 +10,9 @@
     <Folder Include="wwwroot\app_img\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\AskPearlsCS_BLL\AskPearlsCS_BLL.csproj" />
+  </ItemGroup>
+
 </Project>
+

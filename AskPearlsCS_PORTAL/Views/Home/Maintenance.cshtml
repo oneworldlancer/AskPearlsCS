@@ -1,0 +1,54 @@
+@model AskPearlsCS_DOMAIN.app_Service.PortalStatus
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="en" data-theme="light" data-theme-storage="askpearls-theme">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AskPearls | Temporarily unavailable</title>
+    <link href="~/app_img/favicon.ico" rel="icon" />
+    <link href="~/app_img/apple-touch-icon.png" rel="apple-touch-icon" />
+    <script src="~/app_page_js/app_page_maintenance_js.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/app_page_css/app_page_index_1_css.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_page_css/app_page_index_header_css.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_page_css/askpearls_uniform_exact.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_page_css/askpearls_uniform_brand.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_css/app_page_signin_info_modal_css.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_css/askpearls_header_theme_fix.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_page_css/app_page_maintenance_css.css" asp-append-version="true" />
+</head>
+<body class="maintenance-body">
+    <div class="sign-in-page maintenance-page">
+        <partial name="_IndexHeaderModel" />
+        <main class="maintenance-main" id="maintenance-main">
+            <section class="maintenance-content" aria-labelledby="maintenance-title">
+                <p class="maintenance-eyebrow"><span class="maintenance-dot" aria-hidden="true"></span>@(Model.IsScheduledMaintenance ? "Scheduled maintenance" : "Temporarily unavailable")</p>
+                <h1 class="maintenance-title" id="maintenance-title">
+                    @if (Model.Title == AskPearlsCS_DOMAIN.app_Service.PortalStatus.DefaultTitle)
+                    {
+                        <text>We’ll be back <span>shortly.</span></text>
+                    }
+                    else
+                    {
+                        @Model.Title
+                    }
+                </h1>
+                <p class="maintenance-message">@Model.Message</p>
+                <p class="maintenance-status"><span class="maintenance-dot" aria-hidden="true"></span>@(Model.IsScheduledMaintenance ? "Our team is working on it." : "Please try again later.")</p>
+                @if (Model.MaintenanceEndAtUtc is DateTime estimate && estimate > DateTime.UtcNow)
+                {
+                    <p class="maintenance-estimate">Expected restoration: <time datetime="@estimate.ToString("O")">@estimate.ToString("dd MMM yyyy, HH:mm") UTC</time></p>
+                }
+                <a class="maintenance-retry" href="@Url.Content("~/")">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M4.9 8.5A8 8 0 0 1 18 5.8L20 8M4 16l2 2.2A8 8 0 0 0 19.1 15.5"/></svg>
+                    Try again
+                </a>
+                <a class="maintenance-contact" data-maintenance-support href="mailto:HelpDesk@@AskPearls.com">Contact support</a>
+            </section>
+        </main>
+        <partial name="_IndexFooterModel" />
+    </div>
+</body>
+</html>
