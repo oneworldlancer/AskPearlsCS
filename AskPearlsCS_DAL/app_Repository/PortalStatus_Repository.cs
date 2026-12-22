@@ -28,7 +28,7 @@ public sealed class PortalStatus_Repository(string? connectionString) : IPortalS
         command.CommandTimeout = 5;
         command.CommandText = """
             SELECT PortalStatusCode, MaintenanceTitle, MaintenanceMessage, MaintenanceEndAtUtc
-            FROM dbo.ASKPEARLS_PORTAL_STATUS_LIST
+            FROM dbo.ASKPEARLS_PORTAL_APPLICATION_STATUS_LIST
             WHERE PortalStatusID = 1;
             """;
 
