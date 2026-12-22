@@ -59,6 +59,44 @@ public sealed class Paddle_Repository(DBContextModel db) : IPaddle_Repository
     }
     public async Task StoreAsync(string environment, PaddleEvent evt, CancellationToken ct)
     {
+        const int maxAttempts = 4;
+        for (var attempt = 1; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await StoreOnceAsync(environment, evt, ct);
+                return;
+            }
+            catch (Exception ex) when (
+                attempt < maxAttempts && IsDeadlock(ex) && !ct.IsCancellationRequested)
+            {
+                // StoreOnceAsync has disposed its failed transaction. SQL Server
+                // rolled back the deadlock victim; discard failed tracked inserts
+                // and rerun the duplicate check in a fresh transaction.
+                db.ChangeTracker.Clear();
+                var delayMs = 100 * (1 << (attempt - 1)) + Random.Shared.Next(25, 126);
+                Console.WriteLine($"Paddle webhook SQL deadlock; retry {attempt + 1}/{maxAttempts} after {delayMs} ms.");
+                await Task.Delay(delayMs, ct);
+            }
+        }
+    }
+
+    private static bool IsDeadlock(Exception ex)
+    {
+        for (Exception? current = ex; current != null; current = current.InnerException)
+        {
+            if (current is Microsoft.Data.SqlClient.SqlException sql)
+            {
+                foreach (Microsoft.Data.SqlClient.SqlError error in sql.Errors)
+                    if (error.Number == 1205) return true;
+            }
+        }
+        return false;
+    }
+
+    private async Task StoreOnceAsync(string environment, PaddleEvent evt, CancellationToken ct)
+    {
         var isPlatformEvent = !string.IsNullOrWhiteSpace(evt.EventId)
             && evt.EventId.StartsWith("evt_", StringComparison.Ordinal);
 
