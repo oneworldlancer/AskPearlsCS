@@ -1,0 +1,71 @@
+/* Shared header colors. Load after uniform brand and header styles. */
+:root {
+    --ap-header-light-bg: #ffffff;
+    --ap-header-light-text: #172e27;
+    --ap-header-light-muted: #526b61;
+    --ap-header-light-border: #dce9e2;
+}
+
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) :is(.ap-public > .ap-header,.atelier-header,body > header.header,#developerShell > .topbar) {
+    background: var(--ap-header-light-bg) !important;
+    color: var(--ap-header-light-text) !important;
+    border-bottom-color: var(--ap-header-light-border) !important;
+}
+
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) :is(.atelier-header .atelier-brand.ap-uniform-brand,.ap-public .ap-header .ap-brand,body > header.header .header-brand.ap-uniform-brand,#developerShell .portal-brand.ap-uniform-brand) :is(.ap-uniform-name,strong) {
+    color: var(--ap-header-light-text) !important;
+}
+
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) :is(.atelier-header .atelier-brand.ap-uniform-brand,.ap-public .ap-header .ap-brand,body > header.header .header-brand.ap-uniform-brand,#developerShell .portal-brand.ap-uniform-brand) strong > :is(.ap-uniform-accent,.brand-green,span) {
+    color: #16866F !important;
+}
+
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) :is(.atelier-header .atelier-brand.ap-uniform-brand,.ap-public .ap-header .ap-brand,body > header.header .header-brand.ap-uniform-brand,#developerShell .portal-brand.ap-uniform-brand) :is(.ap-uniform-slogan,small) {
+    color: var(--ap-header-light-muted) !important;
+}
+
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) body > header.header .sidebar-toggle,
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) #developerShell .portal-sidebar-toggle {
+    color: var(--ap-header-light-text) !important;
+    background: #fff !important;
+    border-color: var(--ap-header-light-border) !important;
+}
+
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) .atelier-header a:not(.atelier-brand),
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) .ap-public .ap-header a:not(.ap-brand),
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) #developerShell .topbar .top-link,
+html:not([data-theme="dark"]):not([data-bs-theme="dark"]) body > header.header .header-right {
+    color: var(--ap-header-light-text) !important;
+}
+
+html:is([data-theme="dark"],[data-bs-theme="dark"]) :is(.ap-public > .ap-header,.atelier-header,body > header.header,#developerShell > .topbar) {
+    background: #071713 !important;
+    color: #f4faf7 !important;
+    border-bottom-color: #24434a !important;
+}
+
+html:is([data-theme="dark"],[data-bs-theme="dark"]) :is(.atelier-header .atelier-brand.ap-uniform-brand,.ap-public .ap-header .ap-brand,body > header.header .header-brand.ap-uniform-brand,#developerShell .portal-brand.ap-uniform-brand) :is(.ap-uniform-name,strong) {
+    color: #f4faf7 !important;
+}
+
+html:is([data-theme="dark"],[data-bs-theme="dark"]) :is(.atelier-header .atelier-brand.ap-uniform-brand,.ap-public .ap-header .ap-brand,body > header.header .header-brand.ap-uniform-brand,#developerShell .portal-brand.ap-uniform-brand) strong > :is(.ap-uniform-accent,.brand-green,span) {
+    color: #16866F !important;
+}
+
+html:is([data-theme="dark"],[data-bs-theme="dark"]) :is(.atelier-header .atelier-brand.ap-uniform-brand,.ap-public .ap-header .ap-brand,body > header.header .header-brand.ap-uniform-brand,#developerShell .portal-brand.ap-uniform-brand) :is(.ap-uniform-slogan,small) {
+    color: #b4c9c0 !important;
+}
+
+
+
+/* Global AskPearls logo accent */
+html:root body .ap-uniform-brand
+.ap-uniform-name .ap-uniform-accent,
+html:root body .ap-public .ap-header
+.ap-brand strong span,
+html:root body .atelier-header
+.atelier-brand strong span,
+html:root body #developerShell
+.portal-brand-copy .brand-green {
+    color: #16866F !important;
+}

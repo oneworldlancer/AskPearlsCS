@@ -11,13 +11,17 @@
     <title>@ViewData["Title"] | AskPearls Webmaster</title>
     <script src="~/js/webmaster-theme.js" asp-append-version="true"></script>
     <link rel="stylesheet" href="~/css/webmaster.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_css/askpearls_uniform_exact.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/app_css/askpearls_header_theme_fix.css" asp-append-version="true" />
 </head>
 <body>
-<header class="topbar">
-    <a asp-controller="Home" asp-action="Index" class="brand">
-        <img src="~/app_img/img_logo_color.png" alt="AskPearls" />
-        <span><strong>Ask<span class="accent">Pearls</span></strong><small>Capture. Engage. Convert.</small></span>
-    </a>
+<header class="topbar header">
+    <div class="header-left">
+        <a asp-controller="Home" asp-action="Index" class="header-brand header-logo ap-uniform-brand" aria-label="AskPearls Webmaster home">
+            <img src="~/app_img/img_logo_color.png" asp-append-version="true" alt="AskPearls" />
+            <span class="ap-uniform-copy"><strong class="ap-uniform-name">Ask<span class="ap-uniform-accent">Pearls</span></strong><small class="ap-uniform-slogan">Capture. Engage. Convert.</small></span>
+        </a>
+    </div>
     <div class="top-actions">
         <span class="owner-label">WEBMASTER</span>
         <button type="button" id="themeToggle" class="outline" aria-label="Switch theme">Light / dark</button>
