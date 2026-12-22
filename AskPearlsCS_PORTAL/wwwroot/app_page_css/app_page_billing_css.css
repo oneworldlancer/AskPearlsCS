@@ -239,3 +239,46 @@ dialog.ap-billing-preview::backdrop { background: rgba(0,0,0,.62); }
 @media (max-width: 360px) {
     .ap-billing-preview-button { flex-basis: 100%; }
 }
+
+
+/* Billing action colors: override both Bootstrap and the portal template's
+   secondary-button states together. Keep pagination and preview dialogs separate. */
+#apMainContent .ap-billing-page :is(.ap-billing-card button.btn-outline-secondary, button[data-billing-refresh]) {
+    --bs-btn-color: var(--b-text, var(--ap-text));
+    --bs-btn-border-color: var(--b-accent, var(--ap-primary));
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #087a68;
+    --bs-btn-hover-border-color: #087a68;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #066958;
+    --bs-btn-active-border-color: #066958;
+    --bs-btn-disabled-color: var(--ap-muted);
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: var(--ap-border);
+    --bs-btn-focus-shadow-rgb: 8, 122, 104;
+    color: var(--bs-btn-color);
+    background-color: transparent;
+    border-color: var(--bs-btn-border-color);
+}
+#apMainContent .ap-billing-page :is(.ap-billing-card button.btn-outline-secondary, button[data-billing-refresh]):is(:hover, :focus-visible):not(:disabled) {
+    color: var(--bs-btn-hover-color);
+    background-color: var(--bs-btn-hover-bg);
+    border-color: var(--bs-btn-hover-border-color);
+}
+#apMainContent .ap-billing-page :is(.ap-billing-card button.btn-outline-secondary, button[data-billing-refresh]):active:not(:disabled) {
+    color: var(--bs-btn-active-color);
+    background-color: var(--bs-btn-active-bg);
+    border-color: var(--bs-btn-active-border-color);
+}
+#apMainContent .ap-billing-page :is(.ap-billing-card button.btn-outline-secondary, button[data-billing-refresh]):focus-visible {
+    outline: 2px solid var(--ap-primary, #16866f);
+    outline-offset: 3px;
+    box-shadow: none;
+}
+#apMainContent .ap-billing-page :is(.ap-billing-card button.btn-outline-secondary, button[data-billing-refresh]):disabled {
+    color: var(--bs-btn-disabled-color);
+    background-color: var(--bs-btn-disabled-bg);
+    border-color: var(--bs-btn-disabled-border-color);
+    opacity: .65;
+    cursor: not-allowed;
+}
