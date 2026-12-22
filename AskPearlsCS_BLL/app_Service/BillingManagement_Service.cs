@@ -79,6 +79,39 @@ public sealed class BillingManagement_Service(BillingCustomer_Repository reposit
         var data = await SendAsync(HttpMethod.Post, "customers/"+Uri.EscapeDataString(customer)+"/portal-sessions", new {}, ct);
         return SafeUrl(Str(data.GetProperty("urls").GetProperty("general"),"overview"));
     }
+    // A canceled subscription cannot be revived. Reactivation only removes a future cancellation.
+    public async Task<object?> ChangeRenewalAsync(string owner, bool reactivate, CancellationToken ct)
+    {
+        var customer = await CustomerAsync(owner, ct);
+        if (customer == null || !System.Text.RegularExpressions.Regex.IsMatch(customer, "^ctm_[a-zA-Z0-9]{1,64}$")) return null;
+        var id = await repository.FindLifecycleSubscriptionAsync(owner, customer, reactivate, ct);
+        if (id == null || !System.Text.RegularExpressions.Regex.IsMatch(id, "^sub_[a-zA-Z0-9]{1,64}$")) return null;
+        var path = "subscriptions/" + id;
+        var s = await SendAsync(HttpMethod.Get, path, null, ct);
+        if (Str(s, "id") != id || Str(s, "customer_id") != customer || Str(s, "status") != "active" ||
+            Str(s, "collection_mode") != "automatic" ||
+            !s.TryGetProperty("scheduled_change", out var scheduled) ||
+            !s.TryGetProperty("current_billing_period", out var period) || period.ValueKind != JsonValueKind.Object ||
+            !DateTimeOffset.TryParse(Str(period, "ends_at"), out var end) || end <= DateTimeOffset.UtcNow) return null;
+        if (reactivate)
+        {
+            if (scheduled.ValueKind != JsonValueKind.Object || Str(scheduled, "action") != "cancel" ||
+                !DateTimeOffset.TryParse(Str(scheduled, "effective_at"), out var effective) || effective <= DateTimeOffset.UtcNow)
+                return null;
+        }
+        else if (scheduled.ValueKind != JsonValueKind.Null) return null;
+        // Never mutate entitlement rows in a provider response. The signed webhook owns that transition.
+        var changed = reactivate
+            ? await SendAsync(HttpMethod.Patch, path, new Dictionary<string, object?> { ["scheduled_change"] = null }, ct)
+            : await SendAsync(HttpMethod.Post, path + "/cancel", new { effective_from = "next_billing_period" }, ct);
+        if (Str(changed, "id") != id || Str(changed, "customer_id") != customer || Str(changed, "status") != "active" ||
+            !changed.TryGetProperty("scheduled_change", out var confirmed) ||
+            (reactivate ? confirmed.ValueKind != JsonValueKind.Null :
+                confirmed.ValueKind != JsonValueKind.Object || Str(confirmed, "action") != "cancel"))
+            throw new InvalidOperationException("Provider renewal state requires reconciliation.");
+        return new { status = "pending_verification", cancelAtPeriodEnd = !reactivate };
+    }
+
     private static string? SafeUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && string.IsNullOrEmpty(u.UserInfo) && (u.Host == "paddle.com" || u.Host.EndsWith(".paddle.com", StringComparison.OrdinalIgnoreCase)) ? url : null;
 
 

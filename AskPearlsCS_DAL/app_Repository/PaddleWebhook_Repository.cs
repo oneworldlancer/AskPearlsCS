@@ -129,7 +129,14 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                     p = new() { RowViewTokenId = Guid.NewGuid(), AccountType = "portal", OwnerUserTokenId = c!.OwnerUserTokenId, SubscriptionTokenId = Guid.NewGuid().ToString("N"), SubscriptionPlanTokenId = c.SubscriptionPlanTokenId, SubscriptionPlanProviderTokenId = c.SubscriptionPlanProviderTokenId, PaymentProviderCode = "paddle", PaymentEnvironment = "Sandbox", ProviderSubscriptionTokenId = s.Id, ProviderCustomerTokenId = s.Customer, SubscriptionPlanBillingProviderPriceTokenId = s.Price, SubscriptionPlanBillingProviderProductTokenId = c.ProviderProductId, CurrencyCode = c.CurrencyCode, BillingPeriodCode = c.BillingPeriodCode, CreatedUtc = DateTime.UtcNow, IsActive = true, IsVisible = true };
                     providers.Add(p); c.SubscriptionTokenId = p.SubscriptionTokenId;
                 }
-                p.BillingProviderSubscriptionStatusCode = s.Status; p.CurrentPeriodStartUtc = s.Start; p.CurrentPeriodEndUtc = s.End; p.NextBilledUtc = s.Next; p.ScheduledChangeAction = s.ScheduledAction; p.ScheduledChangeUtc = s.ScheduledAt; p.CancelAtPeriodEnd = s.ScheduledAction == "cancel"; p.LastEventTokenId = e.ProviderEventTokenId; p.LastEventUtc = s.Updated; p.ProviderPayload = s.Payload; p.UpdatedUtc = DateTime.UtcNow;
+                // A terminal provider snapshot may omit the current billing period.
+                // Retain verified historical period fields, but record the actual cancellation timestamp.
+                if (s.Status == "canceled" && (s.CanceledAt == null || s.CanceledAt > DateTimeOffset.UtcNow))
+                    throw new InvalidOperationException("Verified cancellation timestamp required.");
+                if (s.Status == "canceled") p.CanceledUtc = s.CanceledAt;
+                p.BillingProviderSubscriptionStatusCode = s.Status;
+                p.CurrentPeriodStartUtc = s.Status == "canceled" ? s.Start ?? p.CurrentPeriodStartUtc : s.Start;
+                p.CurrentPeriodEndUtc = s.Status == "canceled" ? s.End ?? p.CurrentPeriodEndUtc : s.End; p.NextBilledUtc = s.Next; p.ScheduledChangeAction = s.ScheduledAction; p.ScheduledChangeUtc = s.ScheduledAt; p.CancelAtPeriodEnd = s.ScheduledAction == "cancel"; p.LastEventTokenId = e.ProviderEventTokenId; p.LastEventUtc = s.Updated; p.ProviderPayload = s.Payload; p.UpdatedUtc = DateTime.UtcNow;
                 var plan = await db.Set<AskpearlsPortalApplicationSubscriptionPlanList>().SingleAsync(x => x.AccountType == "portal" && x.SubscriptionPlanTokenId == p.SubscriptionPlanTokenId && x.IsActive == true && x.IsVisible == true, ct);
                 var local = await db.Set<AskpearlsPortalUserSubscriptionList>().SingleOrDefaultAsync(x => x.AccountType == "portal" && x.OwnerUserTokenId == p.OwnerUserTokenId && x.SubscriptionTokenId == p.SubscriptionTokenId, ct);
                 var previousStatus = local?.SubscriptionStatus;
@@ -175,8 +182,8 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                     }
                 }
 
-                local.SubscriptionCurrentPeriodStartUtc = s.Start?.UtcDateTime.ToString("O") ?? "0";
-                local.SubscriptionCurrentPeriodEndUtc = s.End?.UtcDateTime.ToString("O") ?? "0";
+                local.SubscriptionCurrentPeriodStartUtc = p.CurrentPeriodStartUtc?.UtcDateTime.ToString("O") ?? "0";
+                local.SubscriptionCurrentPeriodEndUtc = (s.Status == "canceled" ? s.CanceledAt : s.End)?.UtcDateTime.ToString("O") ?? "0";
                 local.SubscriptionBillingInterval = p.BillingPeriodCode; local.SubscriptionCancelAtPeriodEnd = s.ScheduledAction == "cancel" ? "1" : "0"; local.SubscriptionUpdatedAtUtc = DateTime.UtcNow.ToString("O");
                 // Compare authoritative state, not webhook event names. Repeated
                 // provider snapshots must not create duplicate account alerts.
@@ -186,14 +193,21 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
                 {
                     var cancelled = local.SubscriptionStatus == "canceled" || local.SubscriptionStatus == "cancelled";
                     var activated = local.SubscriptionStatus == "active" && previousStatus != "active";
+                    var cancellationScheduled = local.SubscriptionStatus == "active" && local.SubscriptionCancelAtPeriodEnd == "1" && previousCancellation is not ("1" or "true");
+                    var cancellationRemoved = local.SubscriptionStatus == "active" && local.SubscriptionCancelAtPeriodEnd == "0" && previousCancellation is ("1" or "true");
                     var code = downgraded ? "SUBSCRIPTION_DOWNGRADED" : upgraded ? "SUBSCRIPTION_UPGRADED" : periodExpired ? SubscriptionLifecycleNotificationPolicy.Expired : cancelled ? "SUBSCRIPTION_CANCELLED" :
                         created ? "SUBSCRIPTION_CREATED" : activated ? "SUBSCRIPTION_ACTIVATED" : "SUBSCRIPTION_UPDATED";
-                    var title = downgraded ? "Subscription Downgraded" : upgraded ? "Subscription Upgraded" : periodExpired ? "Subscription Expired" : cancelled ? "Subscription Cancelled" :
+                    var title = cancellationScheduled ? "Subscription Cancellation Scheduled" : cancellationRemoved ? "Subscription Reactivated" : downgraded ? "Subscription Downgraded" : upgraded ? "Subscription Upgraded" : periodExpired ? "Subscription Expired" : cancelled ? "Subscription Cancelled" :
                         activated ? "Subscription Activated" : created ? "Subscription Created" : "Subscription Updated";
-                    var message = downgraded ? $"Your AskPearls subscription has changed to {plan.SubscriptionPlanName}. Its resource limits now apply. No immediate proration was requested." : periodExpired ? $"The scheduled billing period for your AskPearls subscription ({plan.SubscriptionPlanName}) has ended." : $"Your AskPearls subscription ({plan.SubscriptionPlanName}) is {local.SubscriptionStatus}."
+                    var message = cancellationRemoved ? $"Your AskPearls subscription ({plan.SubscriptionPlanName}) will renew normally. The scheduled cancellation was removed." : downgraded ? $"Your AskPearls subscription has changed to {plan.SubscriptionPlanName}. Its resource limits now apply. No immediate proration was requested." : periodExpired ? $"The scheduled billing period for your AskPearls subscription ({plan.SubscriptionPlanName}) has ended." : $"Your AskPearls subscription ({plan.SubscriptionPlanName}) is {local.SubscriptionStatus}."
                         + (local.SubscriptionCancelAtPeriodEnd == "1" ? " Cancellation is scheduled for the end of the billing period." : "");
                     notices.Add(new(p.OwnerUserTokenId!, code, "billing", title, message));
                 }
+                // Only authoritative terminal cancellation, not a scheduled change or local clock, provisions Free.
+                if (s.Status == "canceled" && !string.Equals(plan.SubscriptionPlanCode, "free", StringComparison.OrdinalIgnoreCase) &&
+                    await ActivateFreeAfterCancellationAsync(p, local, s.CanceledAt!.Value, ct))
+                    notices.Add(new(p.OwnerUserTokenId!, "SUBSCRIPTION_ACTIVATED", "billing",
+                        "Free Subscription Activated", "Your paid subscription has ended. Your AskPearls Free plan is active. Existing data is retained; Free plan allowances apply."));
                 if (local.SubscriptionStatus == "past_due" && previousStatus != "past_due")
                     notices.Add(new(p.OwnerUserTokenId!, "PAYMENT_METHOD_REQUIRED", "billing",
                         "Payment Attention Required", "Your AskPearls subscription is past due. Please review your payment settings."));
@@ -213,6 +227,53 @@ public sealed class PaddleWebhook_Repository(DBContextModel db) : IPaddleWebhook
         }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
+    // Called inside CompleteAsync's serializable transaction. The canceled local row
+    // may not yet be saved; explicitly exclude it from the other-entitlements check.
+    private async Task<bool> ActivateFreeAfterCancellationAsync(
+        AskpearlsPortalUserSubscriptionBillingProviderList provider,
+        AskpearlsPortalUserSubscriptionList canceled, DateTimeOffset canceledAt, CancellationToken ct)
+    {
+        var owner = provider.OwnerUserTokenId;
+        if (string.IsNullOrWhiteSpace(owner) || owner == "0" ||
+            !await db.AskpearlsPortalUserLists.AnyAsync(x => x.OwnerUserTokenId == owner &&
+                x.IsActive != false && x.IsVisible != false, ct)) return false;
+        // Do not provision Free over another paid subscription, including paused/past-due
+        // or a conflicting provider mapping from a different environment.
+        if (await db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>().AnyAsync(x =>
+            x.AccountType == "portal" && x.OwnerUserTokenId == owner &&
+            x.UsubscriptionBillingProviderId != provider.UsubscriptionBillingProviderId &&
+            x.BillingProviderSubscriptionStatusCode != "canceled", ct)) return false;
+        var subscriptions = db.Set<AskpearlsPortalUserSubscriptionList>();
+        if (await subscriptions.AnyAsync(x => x.AccountType == "portal" && x.OwnerUserTokenId == owner &&
+            x.SubscriptionTokenId != canceled.SubscriptionTokenId && x.IsActive != false && x.IsVisible != false &&
+            x.SubscriptionStatus == "active", ct)) return false;
+        // Use the same catalog validation as normal plan provisioning.
+        var freePlan = (await new Subscription_Repository(db).GetPlansAsync(ct))
+            .Single(x => string.Equals(x.Code, "free", StringComparison.OrdinalIgnoreCase));
+        if (freePlan.MonthlyPriceUsd != 0m) throw new InvalidOperationException("Invalid Free plan.");
+        var now = DateTime.UtcNow;
+        var start = canceledAt.UtcDateTime;
+        var row = new AskpearlsPortalUserSubscriptionList
+        {
+            RowViewTokenId = Guid.NewGuid(), RowDataTokenId = Guid.NewGuid().ToString("N"),
+            AccountType = "portal", OwnerUserTokenId = owner,
+            OwnerMobileNumberTokenId = "0", OrganizationTokenId = "0", CompanyTokenId = "0",
+            SubscriptionTokenId = Guid.NewGuid().ToString("N"), SubscriptionCode = "free",
+            SubscriptionType = "account", SubscriptionText = "Free AskPearls account (paid subscription ended)",
+            SubscriptionPlan = freePlan.Name, SubscriptionStatus = "active", ActiveStatus = "active",
+            SubscriptionBillingInterval = "0", SubscriptionCancelAtPeriodEnd = "0",
+            SubscriptionCurrentPeriodStartUtc = start.ToString("O"), SubscriptionCurrentPeriodEndUtc = "0",
+            SubscriptionCreatedAtUtc = now.ToString("O"), SubscriptionUpdatedAtUtc = now.ToString("O"),
+            SubscriptionStartDateTime = start, SubscriptionStartDateTimeCalendarValue = start,
+            IsActive = true, IsVisible = true, UploadDate = now
+        };
+        foreach (var property in typeof(AskpearlsPortalUserSubscriptionList).GetProperties())
+            if (property.PropertyType == typeof(string) && property.CanWrite &&
+                string.IsNullOrWhiteSpace((string?)property.GetValue(row))) property.SetValue(row, "0");
+        subscriptions.Add(row);
+        return true;
+    }
+
     public async Task FailAsync(PaddleWebhookWork work, CancellationToken ct)
     {
         db.ChangeTracker.Clear(); await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);

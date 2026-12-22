@@ -10,6 +10,38 @@ const nav=(label,page)=>btn(label,()=>window.loadPortalSection?.(page));
 const line=(label,value)=>el('p',label+': '+(value??'Unavailable'));
 const labels={widgets:'Widgets',domains:'Domains',sessions_monthly:'Monthly sessions',decisions_monthly:'Monthly decisions'};
 const fmt=v=>Number.isSafeInteger(v)&&v>=0?v.toLocaleString('en-US'):'Unavailable';
+function currentSubscription(root,c){
+ const nodes=[el('strong',c.plan),line('Status',c.status),line('Period ends',date(c.currentPeriodEndUtc))];
+ const actions=el('div',null,'d-flex flex-wrap gap-2');actions.append(nav('View plans','subscription-plans'));
+ if(c.isProvisioned===true&&normalizePlan(c.status)==='active'&&normalizePlan(c.plan)!=='free'&&Number.isFinite(Date.parse(c.currentPeriodEndUtc))){
+  const scheduled=c.cancelAtPeriodEnd===true;
+  if(scheduled)nodes.push(el('p','Cancellation scheduled. Your paid access continues until '+date(c.currentPeriodEndUtc)+'. After that, Free plan allowances apply. Your data is retained.'));
+  const action=btn(scheduled?'Reactivate subscription':'Cancel subscription',()=>renewalDialog(root,c));action.dataset.lifecycleAction='1';actions.append(action);
+ }
+ nodes.push(actions);return card('Current plan',...nodes);
+}
+function renewalDialog(root,c){
+ if(previewBusy(root))return;
+ const reactivate=c.cancelAtPeriodEnd===true;
+ const view=billingPreviewDialog(root,reactivate?'Reactivate subscription':'Cancel subscription','renewal');
+ const {dialog,content,footer}=view;
+ content.append(previewSection('Subscription details',['Current plan',c.plan],[reactivate?'Next renewal':'Paid access ends',date(c.currentPeriodEndUtc)]),
+ el('p',reactivate?'Your existing subscription will continue and renew at its normal billing date. No immediate payment is requested.':'Your subscription will not renew. Paid access remains available until the end of the billing period. After verified cancellation, Free plan allowances apply. No data is deleted.','ap-billing-preview-note'));
+ const cancel=previewAction('Keep current settings',()=>dialog.close());
+ const confirm=previewAction(reactivate?'Confirm reactivation':'Confirm cancellation',async()=>{
+  if(confirm.disabled)return;
+  const status=root.querySelector('[data-billing-status]');
+  const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;
+  if(!token){status.textContent='Missing security token.';return;}
+  confirm.disabled=true;cancel.disabled=true;view.setSubmitting(true);
+  try{
+   const response=await fetch(management+(reactivate?'/reactivate':'/cancel'),{method:'POST',credentials:'same-origin',headers:{RequestVerificationToken:token}});
+   if(response.status!==202)throw Error('Subscription change not confirmed ('+response.status+'). Check the current subscription before retrying.');
+   dialog.close();beginSubscriptionSync(c.plan,reactivate?'reactivation':'cancellation',c.plan,!reactivate);
+  }catch(e){dialog.close();status.textContent=e.message;}
+ },true);
+ footer.append(cancel,confirm);view.open();
+}
 function usage(c){return grid(...Object.entries(labels).map(([code,label])=>{
  const r=Array.isArray(c.resources)?c.resources.find(x=>x.code===code):null;
  if(!r||!Number.isSafeInteger(r.used)||r.used<0||!(r.limit===null||Number.isSafeInteger(r.limit)&&r.limit>=0))return card(label,el('p','Usage unavailable.'));
@@ -19,7 +51,7 @@ function usage(c){return grid(...Object.entries(labels).map(([code,label])=>{
  if(r.periodEndUtc&&Number.isFinite(Date.parse(r.periodEndUtc)))nodes.push(line('Resets (UTC)',new Date(r.periodEndUtc).toISOString().slice(0,10)));
  return card(label,...nodes);
 }));}
-function plans(root,body,d){const list=el('div',null,'ap-billing-plan-grid');for(const p of d.plans||[]){const current=d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&[p.name,p.code].some(v=>String(v).toLowerCase()===String(d.current.plan).toLowerCase());const n=card(p.name,el('strong',money(p.monthlyPriceUsd),'ap-billing-plan-price'),el('small',' / month'),el('p',p.description));n.classList.add('ap-billing-plan');if(current)n.classList.add('is-current');const features=el('ul',null,'ap-billing-plan-features');for(const l of p.limits||[])features.append(el('li',(labels[l.code]||l.code)+': '+(l.value===null?'Unlimited':fmt(l.value))));n.append(features);const allowed=!current&&d.checkoutEnabled===true&&p.monthlyPriceUsd>0&&String(d.current.plan).toLowerCase()==='free'&&typeof window.askPearlsPaddleCheckout==='function'&&!!window.Paddle;const action=btn(current?'Current plan':allowed?'Select plan':'Checkout unavailable',allowed?async()=>{if(previewBusy(root))return;root.dataset.checkoutBusy='1';const buttons=list.querySelectorAll('button:not(:disabled)');buttons.forEach(b=>b.disabled=true);try{const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;if(!token)throw Error('Missing security token');await window.askPearlsPaddleCheckout(p.code,'month',token);beginSubscriptionSync(p.code,'checkout',p.name);}catch(e){root.querySelector('[data-billing-status]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}finally{root.dataset.checkoutBusy='0';}}:null);const ranks={free:0,starter:1,professional:2,premium:3};const from=String(d.current.plan).toLowerCase(),to=String(p.code).toLowerCase();const canPreview=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[from]>0&&ranks[to]>ranks[from];const canDowngrade=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[to]>0&&ranks[from]>ranks[to]&&!d.current.cancelAtPeriodEnd;n.append(canPreview?btn('Preview upgrade',()=>previewUpgrade(root,to)):canDowngrade?btn('Preview downgrade',()=>previewDowngrade(root,to,p.name)):action);list.append(n);}body.append(list);if(!list.children.length)body.append(el('p','No plans configured.'));}
+function plans(root,body,d){const list=el('div',null,'ap-billing-plan-grid');for(const p of d.plans||[]){const current=d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&[p.name,p.code].some(v=>String(v).toLowerCase()===String(d.current.plan).toLowerCase());const n=card(p.name,el('strong',money(p.monthlyPriceUsd),'ap-billing-plan-price'),el('small',' / month'),el('p',p.description));n.classList.add('ap-billing-plan');if(current)n.classList.add('is-current');const features=el('ul',null,'ap-billing-plan-features');for(const l of p.limits||[])features.append(el('li',(labels[l.code]||l.code)+': '+(l.value===null?'Unlimited':fmt(l.value))));n.append(features);const allowed=!current&&d.checkoutEnabled===true&&p.monthlyPriceUsd>0&&String(d.current.plan).toLowerCase()==='free'&&typeof window.askPearlsPaddleCheckout==='function'&&!!window.Paddle;const action=btn(current?'Current plan':allowed?'Select plan':'Checkout unavailable',allowed?async()=>{if(previewBusy(root))return;root.dataset.checkoutBusy='1';const buttons=list.querySelectorAll('button:not(:disabled)');buttons.forEach(b=>b.disabled=true);try{const token=root.querySelector('input[name="__RequestVerificationToken"]')?.value;if(!token)throw Error('Missing security token');await window.askPearlsPaddleCheckout(p.code,'month',token);beginSubscriptionSync(p.code,'checkout',p.name);}catch(e){root.querySelector('[data-billing-status]').textContent=e.message;buttons.forEach(b=>b.disabled=false);}finally{root.dataset.checkoutBusy='0';}}:null);const ranks={free:0,starter:1,professional:2,premium:3};const from=String(d.current.plan).toLowerCase(),to=String(p.code).toLowerCase();const canPreview=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[from]>0&&ranks[to]>ranks[from]&&!d.current.cancelAtPeriodEnd;const canDowngrade=!current&&d.current.isProvisioned&&String(d.current.status).toLowerCase()==='active'&&ranks[to]>0&&ranks[from]>ranks[to]&&!d.current.cancelAtPeriodEnd;n.append(canPreview?btn('Preview upgrade',()=>previewUpgrade(root,to)):canDowngrade?btn('Preview downgrade',()=>previewDowngrade(root,to,p.name)):action);list.append(n);}body.append(list);if(!list.children.length)body.append(el('p','No plans configured.'));}
 // Shared, theme-aware preview dialog. Only the body scrolls; actions remain visible.
 function billingPreviewDialog(root,title,kind){
  const dialog=el('dialog',null,'ap-billing-preview');
@@ -172,7 +204,7 @@ const activeBillingRoots=()=>Array.from(document.querySelectorAll('[data-billing
 const normalizePlan=v=>String(v??'').trim().toLowerCase();
 function verifiedTarget(data,pending){
  const current=data?.current;
- return current?.isProvisioned===true&&normalizePlan(current.status)==='active'&&pending.targets.includes(normalizePlan(current.plan));
+ return current?.isProvisioned===true&&normalizePlan(current.status)==='active'&&pending.targets.includes(normalizePlan(current.plan))&&(pending.cancelAtPeriodEnd===undefined||current.cancelAtPeriodEnd===pending.cancelAtPeriodEnd);
 }
 function setSyncStatus(root,message,kind){
  const status=root.querySelector('[data-billing-status]');
@@ -182,8 +214,7 @@ function setSyncStatus(root,message,kind){
  status.dataset.billingSyncState=kind;
 }
 function lockPlanActions(root){
- if(root.dataset.billingSection!=='subscription-plans')return;
- root.querySelector('[data-billing-content]')?.querySelectorAll('button').forEach(button=>{button.disabled=true;});
+ root.querySelector('[data-billing-content]')?.querySelectorAll('button').forEach(button=>{if(root.dataset.billingSection==='subscription-plans'||button.dataset.lifecycleAction==='1')button.disabled=true;});
 }
 function waitingMessage(p){
  return p.kind==='checkout'?'Complete checkout. Checking automatically for your verified subscription…':'Your '+p.kind+' was submitted. Waiting for server verification…';
@@ -201,12 +232,12 @@ async function renderBilling(root,d){
  const body=root.querySelector('[data-billing-content]'),c=d.current;
  if(!body)return;
  body.replaceChildren();
- switch(root.dataset.billingSection){case 'subscription':body.append(card('Current plan',el('strong',c.plan),line('Status',c.status),line('Period ends',date(c.currentPeriodEndUtc)),nav('View plans','subscription-plans')),usage(c),subscriptionHistory(d.history||[]));break;case 'subscription-plans':plans(root,body,d);break;case 'subscription-usage':body.append(usage(c));break;case 'billing-payments':body.append(grid(card('Payment provider',el('p',d.paymentStatus)),card('Subscription',line('Plan',c.plan),line('Period ends',date(c.currentPeriodEndUtc)))),card('Payment history',await transactionTable(root,false)));break;case 'billing-invoices':body.append(card('Invoices & receipts',await transactionTable(root,true)));break;case 'billing-settings':{const manage=btn('Open secure billing portal',()=>openDocument(root,manage,'/portal',true));body.append(card('Payment settings',el('p','Manage your payment methods and subscription through Paddle.'),manage));}break;}pageBillingLists(body);
+ switch(root.dataset.billingSection){case 'subscription':body.append(currentSubscription(root,c),usage(c),subscriptionHistory(d.history||[]));break;case 'subscription-plans':plans(root,body,d);break;case 'subscription-usage':body.append(usage(c));break;case 'billing-payments':body.append(grid(card('Payment provider',el('p',d.paymentStatus)),card('Subscription',line('Plan',c.plan),line('Period ends',date(c.currentPeriodEndUtc)))),card('Payment history',await transactionTable(root,false)));break;case 'billing-invoices':body.append(card('Invoices & receipts',await transactionTable(root,true)));break;case 'billing-settings':{const manage=btn('Open secure billing portal',()=>openDocument(root,manage,'/portal',true));body.append(card('Payment settings',el('p','Manage your payment methods and subscription through Paddle.'),manage));}break;}pageBillingLists(body);
  renderedBilling.add(root);
 }
-function beginSubscriptionSync(plan,kind,name){
+function beginSubscriptionSync(plan,kind,name,cancelAtPeriodEnd){
  if(pendingSync)return;
- const p={targets:[...new Set([normalizePlan(plan),normalizePlan(name||planName(plan))])],name:name||planName(plan),kind,deadline:Date.now()+(kind==='checkout'?CHECKOUT_TIMEOUT:SYNC_TIMEOUT),timer:null,flight:null,paused:false};
+ const p={targets:[...new Set([normalizePlan(plan),normalizePlan(name||planName(plan))])],name:name||planName(plan),kind,cancelAtPeriodEnd,deadline:Date.now()+(kind==='checkout'?CHECKOUT_TIMEOUT:SYNC_TIMEOUT),timer:null,flight:null,paused:false};
  pendingSync=p;syncRevision++;
  setPendingStatus(p,waitingMessage(p),'pending');
  scheduleSync(p,0);
@@ -218,6 +249,11 @@ function scheduleSync(p,delay){
 function pauseSync(p,message){
  p.paused=true;clearTimeout(p.timer);p.timer=null;
  setPendingStatus(p,message,'pending');
+}
+function verifiedMessage(p){
+ if(p.kind==='cancellation')return 'Your '+p.name+' cancellation is scheduled. Paid access continues until the end of the billing period.';
+ if(p.kind==='reactivation')return 'Your '+p.name+' subscription will renew normally. Cancellation has been removed.';
+ return 'Your '+p.name+' subscription is now active.';
 }
 function checkSubscriptionSync(p){
  if(pendingSync!==p)return Promise.resolve();
@@ -235,8 +271,8 @@ function checkSubscriptionSync(p){
    // The webhook has committed the requested active plan. Rebuild visible billing UI.
    pendingSync=null;syncRevision++;clearTimeout(p.timer);
    for(const root of activeBillingRoots()){
-    try{await renderBilling(root,d);setSyncStatus(root,'Your '+p.name+' subscription is now active.','success');}
-    catch(e){setSyncStatus(root,'Your '+p.name+' subscription is active. Some billing details could not be loaded.','success');}
+    try{await renderBilling(root,d);setSyncStatus(root,verifiedMessage(p),'success');}
+    catch(e){setSyncStatus(root,verifiedMessage(p)+' Some billing details could not be loaded.','success');}
    }
    return;
   }

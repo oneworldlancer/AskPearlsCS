@@ -10,6 +10,8 @@ public sealed class BillingManagementProxyController(IHttpClientFactory clients,
     [HttpGet("transactions")] public Task<IActionResult> Transactions(CancellationToken ct)=>Forward(HttpMethod.Get,"transactions",ct);
     [HttpGet("invoice/{id}")] public Task<IActionResult> Invoice(string id,CancellationToken ct)=>Forward(HttpMethod.Get,"invoice/"+Uri.EscapeDataString(id),ct);
     [HttpPost("portal"),ValidateAntiForgeryToken] public Task<IActionResult> Portal(CancellationToken ct)=>Forward(HttpMethod.Post,"portal",ct);
+    [HttpPost("cancel"),ValidateAntiForgeryToken] public Task<IActionResult> Cancel(CancellationToken ct)=>Forward(HttpMethod.Post,"cancel",ct);
+    [HttpPost("reactivate"),ValidateAntiForgeryToken] public Task<IActionResult> Reactivate(CancellationToken ct)=>Forward(HttpMethod.Post,"reactivate",ct);
     private async Task<IActionResult> Forward(HttpMethod method,string path,CancellationToken ct)
     {
         if(!current.IsAuthenticated || string.IsNullOrWhiteSpace(current.OwnerUserTokenID)||current.OwnerUserTokenID.Trim()=="0")return Unauthorized();

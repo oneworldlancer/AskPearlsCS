@@ -45,7 +45,7 @@ public sealed class Paddle_Repository(DBContextModel db) : IPaddle_Repository
         var p = await Prices(environment).SingleAsync(x => x.SubscriptionPlanBillingProviderPriceTokenId == price, ct);
         var now = DateTime.UtcNow;
         var checkouts = db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>();
-        if (await checkouts.AnyAsync(x => x.OwnerUserTokenId == owner && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == environment && (x.BillingCheckoutStatusCode == "created" || x.BillingCheckoutStatusCode == "pending"), ct)) throw new InvalidOperationException("An existing checkout requires reconciliation.");
+        if (await checkouts.AnyAsync(x => x.OwnerUserTokenId == owner && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == environment && (x.BillingCheckoutStatusCode == "created" || x.BillingCheckoutStatusCode == "pending" || x.BillingCheckoutStatusCode == "upgrade_pending" || x.BillingCheckoutStatusCode == "downgrade_pending"), ct)) throw new InvalidOperationException("An existing checkout requires reconciliation.");
         if (await db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>().AnyAsync(x => x.OwnerUserTokenId == owner && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == environment && x.BillingProviderSubscriptionStatusCode != "canceled", ct)) throw new InvalidOperationException("Manage the existing subscription instead.");
         checkouts.Add(new() { RowViewTokenId = Guid.NewGuid(), AccountType = "portal", OwnerUserTokenId = owner, BillingCheckoutTokenId = id.ToString("D"), SubscriptionPlanTokenId = p.SubscriptionPlanTokenId, SubscriptionPlanProviderTokenId = p.SubscriptionPlanProviderTokenId, SubscriptionPlanPriceTokenId = p.SubscriptionPlanPriceTokenId, ProviderPriceId = price, ProviderProductId = p.SubscriptionPlanBillingProviderProductTokenId, PaymentProviderCode = "paddle", PaymentEnvironment = environment, BillingPeriodCode = p.SubscriptionPlanBillingIntervalCode, CurrencyCode = p.CurrencyCode, ExpectedAmountMinor = p.SubscriptionPlanPriceAmountMinor, BillingCheckoutStatusCode = "created", CreatedUtc = now, CreatedDate = now, UpdatedDate = now, ExpiresUtc = now.AddHours(1), IsActive = true, IsVisible = true });
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
@@ -158,3 +158,4 @@ public sealed class Paddle_Repository(DBContextModel db) : IPaddle_Repository
         }
     }
 }
+

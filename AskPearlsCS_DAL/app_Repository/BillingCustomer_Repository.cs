@@ -4,6 +4,32 @@ using Microsoft.EntityFrameworkCore;
 namespace AskPearlsCS_DAL.app_Repository;
 public sealed class BillingCustomer_Repository(DBContextModel db)
 {
+    // The browser never supplies a provider subscription or customer identifier.
+    public async Task<string?> FindLifecycleSubscriptionAsync(string owner, string customer, bool reactivate, CancellationToken ct)
+    {
+        var providers = db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>().AsNoTracking()
+            .Where(x => x.AccountType == "portal" && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox");
+        var candidates = await providers.Where(x => x.OwnerUserTokenId == owner &&
+            x.ProviderCustomerTokenId == customer && x.IsActive == true && x.IsVisible == true &&
+            x.BillingProviderSubscriptionStatusCode == "active" && (reactivate ? x.CancelAtPeriodEnd == true : x.CancelAtPeriodEnd != true) &&
+            x.CurrentPeriodEndUtc > DateTimeOffset.UtcNow).Take(2).ToListAsync(ct);
+        if (candidates.Count != 1) return null;
+        var p = candidates[0];
+        if (string.IsNullOrWhiteSpace(p.ProviderSubscriptionTokenId) ||
+            await providers.AnyAsync(x => x.UsubscriptionBillingProviderId != p.UsubscriptionBillingProviderId &&
+                (x.ProviderSubscriptionTokenId == p.ProviderSubscriptionTokenId ||
+                 (x.OwnerUserTokenId == owner && x.BillingProviderSubscriptionStatusCode != "canceled")), ct)) return null;
+        var current = await new Subscription_Repository(db).GetCurrentAsync(owner, ct);
+        if (current == null || current.Status != "active" || current.CancelAtPeriodEnd != reactivate ||
+            current.SubscriptionTokenId != p.SubscriptionTokenId ||
+            string.Equals(current.Plan, "free", StringComparison.OrdinalIgnoreCase)) return null;
+        if (await db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>().AnyAsync(x =>
+            x.AccountType == "portal" && x.PaymentProviderCode == "paddle" && x.PaymentEnvironment == "Sandbox" &&
+            x.ProviderSubscriptionTokenId == p.ProviderSubscriptionTokenId &&
+            (x.BillingCheckoutStatusCode == "upgrade_pending" || x.BillingCheckoutStatusCode == "downgrade_pending"), ct)) return null;
+        return p.ProviderSubscriptionTokenId;
+    }
+
     public async Task<string?> FindAsync(string owner, CancellationToken ct)
     {
         var rows = db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>().AsNoTracking()
