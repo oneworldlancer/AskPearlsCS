@@ -258,7 +258,30 @@
         if (selectedKey) {
             try { window.localStorage.setItem("askpearls.activeWidgetPublicKey", selectedKey); } catch { }
         }
+        // A deliberate selector change must reveal the selected row even when
+        // it is on another pagination page. Keep normal browsing unchanged.
+        const active = widgets.find(widget => widget.publicKey === selectedKey);
+        if (active) {
+            const query = (search?.value || "").trim().toLowerCase();
+            const filter = (statusFilter?.value || "all").toLowerCase();
+            if (search && query && ![active.name, active.description, active.publicKey]
+                .some(part => String(part || "").toLowerCase().includes(query))) {
+                search.value = "";
+            }
+            if (statusFilter && filter !== "all" &&
+                !(filter === "draft" ? active.hasDraft : active.hasPublishedVersion)) {
+                statusFilter.value = "all";
+            }
+        }
         render();
+        if (!active) return;
+        const row = Array.from(list.querySelectorAll(":scope > .widget-table-row"))
+            .find(item => item.dataset.widgetRow === selectedKey);
+        if (row) {
+            window.AskPearlsListPager?.reveal(list, row);
+            const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+            row.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+        }
     });
     search?.addEventListener("input", render);
     statusFilter?.addEventListener("change", render);
@@ -293,4 +316,5 @@
     });
     loadWidgets();
 })();
+
 

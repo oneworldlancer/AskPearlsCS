@@ -33,6 +33,7 @@ public class EventsController(DBContextModel db, IServiceScopeFactory scopes, IL
         _ => null
     };
 
+    [WidgetRuntimeDomain]
     [HttpPost]
     public async Task<IActionResult> Post([FromBody] EventRequest request)
     {

@@ -6,6 +6,7 @@ public record WidgetSessionStartRequest(string PublicKey);
 [Route("api/sessions")]
 public class SessionsController(IWidgetSession_Service service) : ControllerBase
 {
+    [WidgetRuntimeDomain]
     [HttpPost]
     public async Task<IActionResult> Start([FromBody] WidgetSessionStartRequest? request, CancellationToken ct)
     {

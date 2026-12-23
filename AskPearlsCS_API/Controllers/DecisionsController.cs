@@ -6,6 +6,7 @@ namespace AskPearlsCS_API.Controllers;
 [Route("api/decisions")]
 public sealed class DecisionsController(MeteredWidgetDecisionService service) : ControllerBase
 {
+    [WidgetRuntimeDomain]
     [HttpPost("evaluate")]
     public async Task<IActionResult> Evaluate([FromBody] DecisionEvaluationRequest request, CancellationToken ct)
     {

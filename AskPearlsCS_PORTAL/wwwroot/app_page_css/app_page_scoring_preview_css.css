@@ -914,3 +914,16 @@ html:not([data-theme="dark"]) .ap-page.sp-page select[id^="spVisitor_"] {
         margin-top: 2px !important;
         line-height: 1.5 !important;
     }
+/* Score breakdown totals: the label is a TH, while score cells are TDs.
+   Give both the same surface as the column headers in either theme. */
+.sp-page .sp-table #spBreakdownFooter > tr > * {
+    --bs-table-bg: var(--ap-table-header,var(--bs-tertiary-bg,#f7faf9));
+    background-color: var(--bs-table-bg);
+    box-shadow: none;
+}
+
+html[data-theme="dark"] .sp-page .sp-table #spBreakdownFooter > tr > * {
+    --bs-table-bg: #102c25;
+    background-color: var(--bs-table-bg);
+}
+

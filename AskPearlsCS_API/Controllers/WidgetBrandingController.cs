@@ -19,6 +19,7 @@ public sealed class WidgetBrandingController(IWidget_Service widgets, ICurrentUs
         return Result(await widgets.GetBrandingPermissionsAsync(owner));
     }
     [AllowAnonymous]
+    [WidgetRuntimeDomain]
     [HttpGet("{publicKey}/effective-design")]
     public async Task<IActionResult> EffectiveDesign(string publicKey) => Result(await widgets.GetEffectivePublishedDesignAsync(publicKey));
     private IActionResult Result(WidgetOperationResult result) => result.Outcome switch

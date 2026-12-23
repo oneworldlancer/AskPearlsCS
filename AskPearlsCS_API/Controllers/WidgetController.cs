@@ -232,6 +232,7 @@ public class WidgetController : ControllerBase
     }
 
     [AllowAnonymous]
+    [WidgetRuntimeDomain]
     [HttpGet("{publicKey}")]
     public async Task<IActionResult> GetPublished(string publicKey)
     {
@@ -261,6 +262,7 @@ public class WidgetController : ControllerBase
 
 
     [AllowAnonymous]
+    [WidgetRuntimeDomain]
     [HttpGet("{publicKey}/design")]
     public async Task<IActionResult> GetPublishedVersion(
     string publicKey)
@@ -298,6 +300,7 @@ public class WidgetController : ControllerBase
 
 
     [AllowAnonymous]
+    [WidgetRuntimeDomain]
     [HttpGet("{publicKey}/questions")]
     public async Task<IActionResult> GetPublishedQuestions(string publicKey)
     {

@@ -15,14 +15,14 @@ namespace AskPearlsCS_DAL.app_Repository
 
 
         private readonly DBContextModel _dbContext;
-     
-        public AppSEOPage_Repository (
-           DBContextModel dbContext )
+
+        public AppSEOPage_Repository(
+           DBContextModel dbContext)
         {
-           this ._dbContext= dbContext;    
+            this._dbContext = dbContext;
         }
 
-        public async Task<bool> AppRepository_CHECK_IsExist_UserGuest_ByIPAddress ( string objUserIPAddress )
+        public async Task<bool> AppRepository_CHECK_IsExist_UserGuest_ByIPAddress(string objUserIPAddress)
         {
 
             try
@@ -36,26 +36,26 @@ namespace AskPearlsCS_DAL.app_Repository
 
 
                 var _iUserContactUsRequestModel = _dbContext.AskpearlsPortalUserGuestLists
-                        .Where ( u => u.GuestUserIp == objUserIPAddress )
+                        .Where(u => u.GuestUserIp == objUserIPAddress)
                         //.Select (u  )
-                        .FirstOrDefault ( ); // This is what actually executes the request and return a response
+                        .FirstOrDefault(); // This is what actually executes the request and return a response
 
                 if (_iUserContactUsRequestModel == null)
                 {
 
-                    return await Task.FromResult ( false );
+                    return await Task.FromResult(false);
                     //  return JsonResult ( new { message = "Hello, world!" } );
                 }
                 else
                 {
-                    return await Task.FromResult ( true );
+                    return await Task.FromResult(true);
                 }
             }
             catch (Exception ex)
             {
-                AppUtility_DebugManager.Debug_Get_MessageText ( ex.Message.ToString ( ) );
+                AppUtility_DebugManager.Debug_Get_MessageText(ex.Message.ToString());
 
-                return await Task.FromResult ( false );
+                return await Task.FromResult(false);
             }
 
 
@@ -64,13 +64,13 @@ namespace AskPearlsCS_DAL.app_Repository
 
         }
 
-        public async Task<List<AskpearlsPortalUserGuestList>> AppRepository_GET_LIST_UserContactUsRequest ( )
+        public async Task<List<AskpearlsPortalUserGuestList>> AppRepository_GET_LIST_UserContactUsRequest()
         {
-            throw new NotImplementedException ( );
+            throw new NotImplementedException();
         }
 
-     
-        public async Task<bool> AppRepository_POST_NEW_UserGuest_ByTraceTokenID ( AskpearlsPortalUserGuestList objUserGuestModel )
+
+        public async Task<bool> AppRepository_POST_NEW_UserGuest_ByTraceTokenID(AskpearlsPortalUserGuestList objUserGuestModel)
         {
 
 
@@ -78,9 +78,9 @@ namespace AskPearlsCS_DAL.app_Repository
             try
             {
 
-                await _dbContext.AskpearlsPortalUserGuestLists.AddAsync ( objUserGuestModel );
+                await _dbContext.AskpearlsPortalUserGuestLists.AddAsync(objUserGuestModel);
 
-                await _dbContext.SaveChangesAsync ( );
+                await _dbContext.SaveChangesAsync();
 
 
                 //        AppUserOwnerModelManager? iOwnerModel =
@@ -150,7 +150,7 @@ namespace AskPearlsCS_DAL.app_Repository
             }
             catch (Exception ex)
             {
-                AppUtility_DebugManager.Debug_Get_MessageText ( ex.Message.ToString ( ) );
+                AppUtility_DebugManager.Debug_Get_MessageText(ex.Message.ToString());
                 //var data = new
                 //{
                 //    Id = objUserContactUsModel.ContactUsRequestTokenId ,
@@ -164,10 +164,10 @@ namespace AskPearlsCS_DAL.app_Repository
 
                 return false;
             }
- 
+
         }
 
-        public async Task<PageViewModel> AppService_GET_SEOPage_ByJSONPageCode ( string PageFilePath , string PageSlugCode )
+        public async Task<PageViewModel> AppService_GET_SEOPage_ByJSONPageCode(string PageFilePath, string PageSlugCode)
         {
 
             try
@@ -175,31 +175,31 @@ namespace AskPearlsCS_DAL.app_Repository
 
                 PageViewModel pageViewModel;
 
-                if (string.IsNullOrEmpty ( PageSlugCode ))
+                if (string.IsNullOrEmpty(PageSlugCode))
                     PageSlugCode = "home";
 
                 // Normalize
-                PageSlugCode = PageSlugCode.ToLower ( );
+                PageSlugCode = PageSlugCode.ToLower();
 
                 //var filePath = Path.Combine ( _env.WebRootPath , $"db/pages/app-page-{PageSlugCode}.json" );
 
-                if (!System.IO.File.Exists ( PageFilePath ))
-                    throw new FileNotFoundException ( "Page File JSON not found." );
+                if (!System.IO.File.Exists(PageFilePath))
+                    throw new FileNotFoundException("Page File JSON not found.");
 
 
 
-                var json = System.IO.File.ReadAllText ( PageFilePath );
+                var json = System.IO.File.ReadAllText(PageFilePath);
 
                 var options = new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true
                 };
 
-                pageViewModel = new PageViewModel ( );
+                pageViewModel = new PageViewModel();
 
 
 
-                pageViewModel = JsonSerializer.Deserialize<PageViewModel> ( json , options );
+                pageViewModel = JsonSerializer.Deserialize<PageViewModel>(json, options);
 
 
                 //var json = System.IO.File.ReadAllText ( $"db/pages/app-page-{PageSlugCode}.json" );
@@ -277,21 +277,21 @@ namespace AskPearlsCS_DAL.app_Repository
                 //////////ViewData[ "appPageTitle" ] = pageViewModel.Title;
                 //////////ViewData[ "appPageMetaDescription" ] = pageViewModel.Description;
                 //////////ViewData[ "appPageKeywords" ] = pageViewModel.Keywords;
-               //ViewBag.Content = pageViewModel.Content;   
+                //ViewBag.Content = pageViewModel.Content;   
 
 
                 // async
                 //"~/Views/Page/Index.cshtml" , 
-                return pageViewModel ;
+                return pageViewModel;
 
 
 
             }
             catch (Exception ex)
             {
-                AppUtility_DebugManager.Debug_Get_MessageText ( ex.Message.ToString ( ) );
+                AppUtility_DebugManager.Debug_Get_MessageText(ex.Message.ToString());
 
-                return null ;
+                return null;
             }
 
             // throw new NotImplementedException ( );

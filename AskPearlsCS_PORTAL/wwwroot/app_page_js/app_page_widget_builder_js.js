@@ -50,10 +50,11 @@
         previewFooter: $("wbPreviewFooter")
     };
 
-    // Move existing controls, preserving IDs and save handlers.
+    // Keep existing controls below the workspace in normal flow, preserving IDs and handlers.
+    // Do not overlay the live preview or wizard fields while scrolling.
     const bottomActions = document.createElement("div");
     bottomActions.className = "ap-bottom-save-actions";
-    bottomActions.style.cssText = 'position:sticky;bottom:0;z-index:20;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;margin-top:20px;border:1px solid var(--ap-border,var(--bs-border-color,#dce9e2));border-radius:12px;background:var(--ap-card-bg,var(--bs-body-bg,#fff));box-shadow:0 -4px 16px rgba(0,0,0,.08);';
+    bottomActions.style.cssText = 'position:static;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;margin-top:20px;border:1px solid var(--ap-border,var(--bs-border-color,#dce9e2));border-radius:12px;background:var(--ap-card-bg,var(--bs-body-bg,#fff));box-shadow:0 -4px 16px rgba(0,0,0,.08);';
     [el.indicator, el.previewButton, el.save].filter(Boolean).forEach(node => bottomActions.appendChild(node));
     if (el.saveBottom) el.saveBottom.hidden = true;
     root.appendChild(bottomActions);

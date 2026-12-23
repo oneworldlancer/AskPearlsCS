@@ -31,6 +31,33 @@ public sealed class WidgetDomain_Repository(DBContextModel db, IHttpClientFactor
     private IQueryable<AskpearlsPortalUserAccountDomainList> Domains(string owner) => db.AskpearlsPortalUserAccountDomainLists.Where(x => x.OwnerUserTokenId == owner && x.IsActive == true && x.IsVisible == true);
     private IQueryable<AskpearlsPortalUserWebsiteWidgetDomainMapList> Maps(string owner, string key) => db.AskpearlsPortalUserWebsiteWidgetDomainMapLists.Where(x => x.OwnerUserTokenId == owner && x.WidgetPublicKey == key && x.IsActive == true && x.IsVisible == true);
 
+    // Public access is granted only to a currently published, active widget and
+    // an active, visible, verified hostname assigned by that widget's owner.
+    public async Task<bool> IsRuntimeDomainAllowedAsync(string publicKey, string host, CancellationToken ct = default)
+    {
+        var normalized = Host(host);
+        if (normalized is null || string.IsNullOrWhiteSpace(publicKey)) return false;
+        return await (from w in db.AskpearlsPortalUserWebsiteWidgetLists.AsNoTracking()
+                      join m in db.AskpearlsPortalUserWebsiteWidgetDomainMapLists.AsNoTracking()
+                          on new { w.OwnerUserTokenId, w.WidgetPublicKey } equals new { m.OwnerUserTokenId, m.WidgetPublicKey }
+                      join d in db.AskpearlsPortalUserAccountDomainLists.AsNoTracking()
+                          on new { m.OwnerUserTokenId, m.DomainTokenId } equals new { d.OwnerUserTokenId, d.DomainTokenId }
+                      where w.WidgetPublicKey == publicKey &&
+                            w.OwnerUserTokenId != null && w.OwnerUserTokenId != "" && w.OwnerUserTokenId != "0" &&
+                            w.WidgetStatusCode == "published" && w.IsActive == true && w.IsVisible == true &&
+                            m.IsActive == true && m.IsVisible == true &&
+                            d.IsActive == true && d.IsVisible == true &&
+                            d.VerificationStatus == "verified" && d.DomainNormalized == normalized
+                      select d.DomainTokenId).AnyAsync(ct);
+    }
+
+    // Only the authenticated owner may read their existing published content
+    // through the Portal's server-to-server API proxy, without a browser Origin.
+    public Task<bool> IsRuntimeWidgetOwnerAsync(string publicKey, string owner, CancellationToken ct = default)
+        => db.AskpearlsPortalUserWebsiteWidgetLists.AsNoTracking().AnyAsync(w =>
+            w.WidgetPublicKey == publicKey && w.OwnerUserTokenId == owner &&
+            w.IsActive == true && w.IsVisible == true && w.WidgetStatusCode == "published", ct);
+
     private async Task<DomainQuotaDto> Quota(string owner)
     {
         var entitlementRepository =

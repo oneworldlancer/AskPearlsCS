@@ -5,10 +5,11 @@
     if (!root || root.dataset.dcInitialized === 'true') return;
     root.dataset.dcInitialized = 'true';
     const el = id => root.querySelector('#' + id);
-    // Move the existing action group; do not create duplicate save handlers.
+    // Move the existing action group below the workspace in normal document flow.
+    // A sticky bottom bar overlays the live preview and its interactive-looking controls.
     const bottomActions = root.querySelector('.dc-header-actions');
     if (bottomActions) {
-        bottomActions.style.cssText = 'position:sticky;bottom:0;z-index:20;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;margin-top:20px;border:1px solid var(--ap-border,var(--bs-border-color,#dce9e2));border-radius:12px;background:var(--ap-card-bg,var(--bs-body-bg,#fff));box-shadow:0 -4px 16px rgba(0,0,0,.08);';
+        bottomActions.style.cssText = 'position:static;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;margin-top:20px;border:1px solid var(--ap-border,var(--bs-border-color,#dce9e2));border-radius:12px;background:var(--ap-card-bg,var(--bs-body-bg,#fff));box-shadow:0 -4px 16px rgba(0,0,0,.08);';
         root.appendChild(bottomActions);
     }
 
