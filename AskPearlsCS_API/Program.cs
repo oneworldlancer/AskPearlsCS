@@ -18,6 +18,7 @@ using Microsoft.IdentityModel.Tokens;
 using AskPearlsCS_DOMAIN.app_Service;
 using AskPearlsCS_BLL.app_Service;
 using AskPearlsCS_API.Workers;
+using AskPearlsCS_API.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -231,6 +232,7 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddWidgetRuntimeRateLimiting(builder.Configuration);
 
 builder.Services.AddCors(options =>
 {
@@ -239,7 +241,8 @@ builder.Services.AddCors(options =>
         policy
             .AllowAnyOrigin()
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .WithExposedHeaders("Retry-After");
     });
 });
 
@@ -267,6 +270,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("Widget");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -412,4 +416,3 @@ app.MapGet("/api/auth/me", async (
 .RequireAuthorization();
 
 app.Run();
-
