@@ -78,7 +78,7 @@ namespace AskPearlsCS_DOMAIN.app_DomainManager
                 if (request == null) return await Task.FromResult ( "Unknown" );
 
                 // Check for forwarded headers (useful for proxies, load balancers)
-                string ip = request.Headers[ "X-Forwarded-For" ].FirstOrDefault ( ); // Common header
+                string? ip = request.Headers[ "X-Forwarded-For" ].FirstOrDefault ( ); // Common header
                 if (!string.IsNullOrEmpty ( ip ))
                 {
                     return await Task.FromResult ( ip.Split ( ',' )[ 0 ].Trim ( ) );  // Get the first IP in the list

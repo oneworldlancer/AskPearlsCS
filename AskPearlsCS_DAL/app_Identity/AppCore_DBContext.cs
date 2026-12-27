@@ -23,6 +23,7 @@ namespace AskPearlsCS_DAL.app_Identity
             var keysProperties =
                 builder.Model.GetEntityTypes ( )
                 .Select ( x => x.FindPrimaryKey ( ) )
+                .OfType<IMutableKey>()
                 .SelectMany ( x => x.Properties );
 
             foreach ( var property in keysProperties )

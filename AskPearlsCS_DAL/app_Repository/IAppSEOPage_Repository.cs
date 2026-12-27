@@ -12,7 +12,7 @@ namespace AskPearlsCS_DAL.app_Repository
 {
     public interface IAppSEOPage_Repository
     {
-        public Task<PageViewModel> AppService_GET_SEOPage_ByJSONPageCode ( string PageFilePath , string PageSlugCode );
+        public Task<PageViewModel?> AppService_GET_SEOPage_ByJSONPageCode ( string PageFilePath , string PageSlugCode );
 
 
         //public Task<bool> AppRepository_CHECK_IsExist_UserGuest_ByIPAddress ( string objUserIPAddress );

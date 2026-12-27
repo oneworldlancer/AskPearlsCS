@@ -14,7 +14,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
                 //return lng.ToString ( );
                 return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds ( ).ToString ( );
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds ( ).ToString ( );
             }
@@ -32,7 +32,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
                 return iExpireDate; // lng.ToString
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return DateTime.Now;
             }
@@ -40,7 +40,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
 
 
-        public static string Time_Get_MilliSecond_ByDateTime ( string strDay , string strMonth , string strYear , string strHour , string strMinute , string strSecond )
+        public static string? Time_Get_MilliSecond_ByDateTime ( string strDay , string strMonth , string strYear , string strHour , string strMinute , string strSecond )
         {
             try
             {
@@ -58,7 +58,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
                 return millisecond.ToString ( );
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return null;
             }
@@ -67,7 +67,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
 
 
-        public static string Time_Get_DateTime_String_ByMilliSecond ( string DateTimeInMilliSec )
+        public static string? Time_Get_DateTime_String_ByMilliSecond ( string DateTimeInMilliSec )
         {
             try
             {
@@ -78,7 +78,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
                 return string.Format ( "{0:dd MMMM, yyyy - dddd}" , iExpireDate ); // lng.ToString
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return null;
             }
@@ -87,7 +87,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
 
 
-        public static string Time_Get_DateTime_String_ByNOW ( )
+        public static string? Time_Get_DateTime_String_ByNOW ( )
         {
             try
             {
@@ -98,7 +98,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
                 return string.Format ( "{0:dd MMMM, yyyy - dddd}" , iExpireDate ); // lng.ToString
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return null;
             }
@@ -118,7 +118,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
                   return iExpireDate;
             
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return DateTime.Now;
             }
@@ -126,7 +126,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
 
 
-        public static string Time_Get_DateTime_String_ByDateTime ( DateTime iExpireDate )
+        public static string? Time_Get_DateTime_String_ByDateTime ( DateTime iExpireDate )
         {
             try
             {
@@ -139,14 +139,14 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
                 return string.Format ( "{0:dd MMMM, yyyy - dddd}" , iExpireDate ); // lng.ToString
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return null;
             }
         }
 
 
-        public static string Time_Get_CurrentWeekOfYear ( )
+        public static string? Time_Get_CurrentWeekOfYear ( )
         {
             try
             {
@@ -166,7 +166,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 
                 return cal.GetWeekOfYear ( date1 , dfi.CalendarWeekRule , dfi.FirstDayOfWeek ).ToString ( );
             }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return null;
             }

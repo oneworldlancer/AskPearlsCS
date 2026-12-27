@@ -45,7 +45,6 @@ namespace AskPearlsCS_PORTAL.Controllers
 
 
 
-        private static int _nextDesign = -1;
         private static readonly string[] DesignViews =
      {
             "Index_1",

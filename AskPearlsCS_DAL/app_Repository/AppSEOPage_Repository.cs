@@ -167,13 +167,13 @@ namespace AskPearlsCS_DAL.app_Repository
 
         }
 
-        public async Task<PageViewModel> AppService_GET_SEOPage_ByJSONPageCode(string PageFilePath, string PageSlugCode)
+        public async Task<PageViewModel?> AppService_GET_SEOPage_ByJSONPageCode(string PageFilePath, string PageSlugCode)
         {
 
             try
             {
 
-                PageViewModel pageViewModel;
+                PageViewModel? pageViewModel;
 
                 if (string.IsNullOrEmpty(PageSlugCode))
                     PageSlugCode = "home";

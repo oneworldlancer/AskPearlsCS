@@ -4,7 +4,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
 {
     public class AppUtility_ListTokenIDManager
     {
-        public static ArrayList ListTokenID_Generate_NewList ( string MiliSecCount )
+        public static ArrayList? ListTokenID_Generate_NewList ( string MiliSecCount )
         {
             try
             {
@@ -23,7 +23,7 @@ namespace AskPearlsCS_DOMAIN.app_UtilityManager
                 return _arr_MilliSecondTokenList;
             }
 
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return null;
             }

@@ -10,7 +10,7 @@
 
                 Console.WriteLine ( "***BSRVemcoCS***\n\t\t" + txtMessage );
                     }
-            catch ( Exception ex )
+            catch ( Exception )
             {
                 return;
             }

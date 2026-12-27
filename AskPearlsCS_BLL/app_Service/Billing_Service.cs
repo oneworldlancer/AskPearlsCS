@@ -2,7 +2,7 @@ using AskPearlsCS_DAL.app_Repository;
 using AskPearlsCS_DOMAIN.app_ContractsManager;
 using Microsoft.Extensions.Options;
 namespace AskPearlsCS_BLL.app_Service;
-public sealed class Billing_Service(IBilling_Repository repository, ISubscription_Service subscription, IPaddle_Repository paddle, IOptions<PaddleOptions> options) : IBilling_Service
+public sealed class Billing_Service(ISubscription_Service subscription, IPaddle_Repository paddle, IOptions<PaddleOptions> options) : IBilling_Service
 {
     public async Task<BillingOverviewDto?> GetOverviewAsync(string owner, CancellationToken ct)
     {

@@ -3,9 +3,6 @@
 using System.Net;
 using System.Net.Mail;
 
-using System.Net;
-using System.Net.Mail;
-using Microsoft.Extensions.Options;
 namespace AskPearlsCS_PORTAL.app_Manager;
 
 

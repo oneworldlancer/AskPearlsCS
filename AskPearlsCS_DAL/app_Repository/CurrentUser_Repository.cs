@@ -57,9 +57,12 @@ namespace AskPearlsCS_DAL.app_Repository
 
         public Task<AskpearlsPortalUserList?>
             Get_UserByEmailAddressAsync(
-                string email,
+                string? email,
                 CancellationToken cancellationToken)
         {
+            if (string.IsNullOrWhiteSpace(email))
+                return Task.FromResult<AskpearlsPortalUserList?>(null);
+
             return _db.AskpearlsPortalUserLists.FirstOrDefaultAsync(
                 x => x.EmailAddress == email,
                 cancellationToken);

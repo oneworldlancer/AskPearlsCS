@@ -77,7 +77,7 @@ namespace AskPearlsCS_DAL.app_Repository
 
 
                 var _iUserContactUsRequestModel = _dbContext.AskpearlsPortalUserNewsletterRequestLists
-                        .Where ( u => u.NewsletterMessageText.ToLower() == objUserEmailAddress.ToLower() )
+                        .Where ( u => u.NewsletterMessageText != null && u.NewsletterMessageText.ToLower() == objUserEmailAddress.ToLower() )
                         //.Select (u  )
                         .FirstOrDefault ( ); // This is what actually executes the request and return a response
 

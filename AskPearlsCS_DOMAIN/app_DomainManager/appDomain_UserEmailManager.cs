@@ -18,6 +18,16 @@ namespace AskPearlsCS_DOMAIN.app_DomainManager
 {
     public class appDomain_UserEmailManager
     {
+        private static NetworkCredential GetLegacySmtpCredentials(string prefix, string domain)
+        {
+            var username = Environment.GetEnvironmentVariable(prefix + "_USERNAME");
+            var password = Environment.GetEnvironmentVariable(prefix + "_PASSWORD");
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
+                throw new InvalidOperationException("Legacy SMTP credentials are not configured.");
+
+            return new NetworkCredential(username, password, domain);
+        }
+
 
 
 
@@ -39,19 +49,16 @@ namespace AskPearlsCS_DOMAIN.app_DomainManager
 
 
 
-                System.Net.ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
               //    SmtpClient smtp = new SmtpClient ( "smtp.outlook.com" , 587 );
-              SmtpClient smtp = new SmtpClient ( "smtp.office365.com" , 587 );
+              using SmtpClient smtp = new SmtpClient ( "smtp.office365.com" , 587 );
 
                 smtp.UseDefaultCredentials = false;
 
-                System.Net.ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
                 smtp.EnableSsl = true;
 
-                smtp.Credentials = new NetworkCredential (
-                    "HelpDesk@OneWorldLancer.com" , "@goSHAY06021979" , "OneWorldLancer.com" );
+                smtp.Credentials = GetLegacySmtpCredentials("ASKPEARLS_LEGACY_EMAIL_SMTP", "OneWorldLancer.com");
 
                 smtp.TargetName = "STARTTLS/smtp.office365.com";
                 smtp.DeliveryMethod = SmtpDeliveryMethod.Network;
@@ -231,7 +238,6 @@ EmailCode , dynamic_UserEmailModel );
             {
 
 
-                System.Net.ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
                 //MailMessage msg = new MailMessage(
                 //    "BSRHelpDesk@vemcoconsulting.com", "basil.jackson@vemcoconsulting.com",
@@ -260,22 +266,19 @@ EmailCode , dynamic_UserEmailModel );
 
                 //msg.To.Add("hoby333@yahoo.com,oneworldlancer@yahoo.com");
 
-                SmtpClient smtp = new SmtpClient ( "smtp.office365.com" , 587 );
+                using SmtpClient smtp = new SmtpClient ( "smtp.office365.com" , 587 );
 
                 smtp.UseDefaultCredentials = false;
 
-                System.Net.ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
                 smtp.EnableSsl = true;
 
-                smtp.Credentials = new NetworkCredential (
-                    "bsrhelpdesk@vemcoconsulting.com" , "@goADMIN06021979" , "vemcoconsulting.com" );
+                smtp.Credentials = GetLegacySmtpCredentials("ASKPEARLS_LEGACY_CONTACT_SMTP", "vemcoconsulting.com");
 
                 smtp.TargetName = "STARTTLS/smtp.office365.com";
 
 
                 smtp.DeliveryMethod = SmtpDeliveryMethod.Network;
-                System.Net.ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
                 smtp.Send ( msg );
 
                 //Clean up.
@@ -487,7 +490,7 @@ EmailCode , dynamic_UserEmailModel );
                 if (request == null) return await Task.FromResult ( "Unknown" );
 
                 // Check for forwarded headers (useful for proxies, load balancers)
-                string ip = request.Headers[ "X-Forwarded-For" ].FirstOrDefault ( ); // Common header
+                string? ip = request.Headers[ "X-Forwarded-For" ].FirstOrDefault ( ); // Common header
                 if (!string.IsNullOrEmpty ( ip ))
                 {
                     return await Task.FromResult ( ip.Split ( ',' )[ 0 ].Trim ( ) );  // Get the first IP in the list

@@ -40,11 +40,17 @@ namespace AskPearlsCS_BLL.app_Service
             var userModel = await _repository.GetAccountByOwnerUserTokenIdAsync(
                 login.UserId.ToString(), cancellationToken);
 
+            var ownerUserTokenId = userModel?.OwnerUserTokenId;
+            var emailAddress = userModel?.EmailAddress;
+            if (userModel is null || string.IsNullOrWhiteSpace(ownerUserTokenId) ||
+                ownerUserTokenId.Trim() == "0" || string.IsNullOrWhiteSpace(emailAddress))
+                return null;
+
             return new CurrentUserDto(
-                userModel?.OwnerUserTokenId,
-                userModel?.FirstName ,
-                userModel?.LastName ,
-                userModel?.EmailAddress);
+                ownerUserTokenId,
+                userModel.FirstName,
+                userModel.LastName,
+                emailAddress);
             
             //,
             //    userModel?.UserId,
@@ -62,11 +68,17 @@ public async Task<CurrentUserDto?> Get_UserByEmailAddressAsync(
             var userModel = await _repository.Get_UserByEmailAddressAsync(
                 email, cancellationToken);
 
+            var ownerUserTokenId = userModel?.OwnerUserTokenId;
+            var emailAddress = userModel?.EmailAddress;
+            if (userModel is null || string.IsNullOrWhiteSpace(ownerUserTokenId) ||
+                ownerUserTokenId.Trim() == "0" || string.IsNullOrWhiteSpace(emailAddress))
+                return null;
+
             return new CurrentUserDto(
-                userModel?.OwnerUserTokenId,
-                userModel?.FirstName ,
-                userModel?.LastName ,
-                userModel?.EmailAddress);
+                ownerUserTokenId,
+                userModel.FirstName,
+                userModel.LastName,
+                emailAddress);
             
             //,
             //    userModel?.UserId,
