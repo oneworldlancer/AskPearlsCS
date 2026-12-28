@@ -42,6 +42,8 @@ public partial class DBContextModel : DbContext
 
     public virtual DbSet<AskpearlsPortalApplicationSessionList> AskpearlsPortalApplicationSessionLists { get; set; }
 
+    public virtual DbSet<AskpearlsPortalApplicationStatusList> AskpearlsPortalApplicationStatusLists { get; set; }
+
     public virtual DbSet<AskpearlsPortalApplicationSubscriptionPlanLimitList> AskpearlsPortalApplicationSubscriptionPlanLimitLists { get; set; }
 
     public virtual DbSet<AskpearlsPortalApplicationSubscriptionPlanList> AskpearlsPortalApplicationSubscriptionPlanLists { get; set; }
@@ -706,7 +708,13 @@ public partial class DBContextModel : DbContext
 
     public virtual DbSet<AskpearlsPortalUserYoutubeVideoList> AskpearlsPortalUserYoutubeVideoLists { get; set; }
 
+    public virtual DbSet<AskpearlsPortalWebmasterCommunicationDraftList> AskpearlsPortalWebmasterCommunicationDraftLists { get; set; }
+
+    public virtual DbSet<AskpearlsPortalWebmasterStatusAuditList> AskpearlsPortalWebmasterStatusAuditLists { get; set; }
+
     public virtual DbSet<AskpearlsUserTokenPurchase> AskpearlsUserTokenPurchases { get; set; }
+
+    public virtual DbSet<AskpearlsWebmasterPortalStatusAuditList> AskpearlsWebmasterPortalStatusAuditLists { get; set; }
 
     public virtual DbSet<AspNetRole1> AspNetRoles { get; set; }
 
@@ -744,17 +752,9 @@ public partial class DBContextModel : DbContext
 
     public virtual DbSet<UserLogin> UserLogins { get; set; }
 
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-    {
-        if (optionsBuilder.IsConfigured)
-            return;
-
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__ASKPEARLSDB");
-        if (string.IsNullOrWhiteSpace(connectionString))
-            throw new InvalidOperationException("ASKPEARLSDB connection is not configured.");
-
-        optionsBuilder.UseSqlServer(connectionString);
-    }
+//    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+//#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
+//        => optionsBuilder.UseSqlServer("Data Source=SHAYMAA-LAP\\SQLEXPRESS;Initial Catalog= ASKPEARLSDB;Integrated Security=True; Command Timeout=60000;Trusted_Connection=True;TrustServerCertificate=True;");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -1285,6 +1285,32 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_SESSION_UploadYear");
         });
 
+        modelBuilder.Entity<AskpearlsPortalApplicationStatusList>(entity =>
+        {
+            entity.HasKey(e => e.PortalStatusId);
+
+            entity.ToTable("ASKPEARLS_PORTAL_APPLICATION_STATUS_LIST");
+
+            entity.Property(e => e.PortalStatusId)
+                .ValueGeneratedNever()
+                .HasColumnName("PortalStatusID");
+            entity.Property(e => e.MaintenanceEndAtUtc).HasPrecision(0);
+            entity.Property(e => e.MaintenanceStartAtUtc).HasPrecision(0);
+            entity.Property(e => e.MaintenanceTitle).HasMaxLength(200);
+            entity.Property(e => e.PortalStatusCode)
+                .HasMaxLength(30)
+                .HasDefaultValue("active", "DF_AP_PORTAL_STATUS_CODE");
+            entity.Property(e => e.RowDataTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_APPLICATION_STATUS_LIST_RowDataTokenID")
+                .HasColumnName("RowDataTokenID");
+            entity.Property(e => e.RowViewTokenId)
+                .HasDefaultValueSql("(newid())", "DF_ASKPEARLS_PORTAL_APPLICATION_STATUS_LIST_RowViewTokenID")
+                .HasColumnName("RowViewTokenID");
+            entity.Property(e => e.UpdatedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysutcdatetime())", "DF_AP_PORTAL_STATUS_UPDATED");
+        });
+
         modelBuilder.Entity<AskpearlsPortalApplicationSubscriptionPlanLimitList>(entity =>
         {
             entity.HasKey(e => e.UsubscriptionPlanLimitId);
@@ -1789,6 +1815,9 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.ExitDay).HasDefaultValueSql("(datepart(day,getdate()))", "DF_ASKPEARLS_PORTAL_ACCOUNT_LIST_JoinDay1");
             entity.Property(e => e.ExitMonth).HasDefaultValueSql("(datepart(month,getdate()))", "DF_ASKPEARLS_PORTAL_ACCOUNT_LIST_JoinMonth1");
             entity.Property(e => e.ExitYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_ACCOUNT_LIST_JoinYear1");
+            entity.Property(e => e.GoogleAvatarImageUrl)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_ACCOUNT_LIST_GoogleAvatarImageURL")
+                .HasColumnName("GoogleAvatarImageURL");
             entity.Property(e => e.IsActive).HasDefaultValue(true, "DF_ASKPEARLS_PORTAL_ACCOUNT_IsActive");
             entity.Property(e => e.IsBusiness).HasDefaultValue(false, "DF_ASKPEARLS_PORTAL_ACCOUNT_IsBusiness");
             entity.Property(e => e.IsDating).HasDefaultValue(false, "DF_ASKPEARLS_PORTAL_ACCOUNT_IsDating");
@@ -2018,7 +2047,13 @@ public partial class DBContextModel : DbContext
 
             entity.Property(e => e.UavatarImageId).HasColumnName("UAvatarImageID");
             entity.Property(e => e.AccountType).HasDefaultValue("personal", "DF_ASKPEARLS_PORTAL_AVATAR_IMAGE_LIST_AccountType");
+            entity.Property(e => e.CompanyTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_AVATAR_IMAGE_LIST_CompanyTokenID")
+                .HasColumnName("CompanyTokenID");
             entity.Property(e => e.GalleryId).HasColumnName("GalleryID");
+            entity.Property(e => e.GoogleAvatarImageUrl)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_AVATAR_IMAGE_LIST_GoogleAvatarImageURL")
+                .HasColumnName("GoogleAvatarImageURL");
             entity.Property(e => e.ImageLargeUrl).HasColumnName("ImageLargeURL");
             entity.Property(e => e.ImageMidUrl).HasColumnName("ImageMidURL");
             entity.Property(e => e.ImageSmallAwayUrl).HasColumnName("ImageSmallAwayURL");
@@ -2039,6 +2074,9 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.IsTemp).HasDefaultValue(false, "DF_ASKPEARLS_PORTAL_AVATAR_IMAGE_LIST_IsTemp");
             entity.Property(e => e.IsUpload).HasDefaultValue(false, "DF_ASKPEARLS_PORTAL_AVATAR_IMAGE_LIST_IsUpload");
             entity.Property(e => e.IsVisible).HasDefaultValue(true, "DF_ASKPEARLS_PORTAL_AVATAR_IMAGE_LIST_IsVisible");
+            entity.Property(e => e.OrganizationTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_AVATAR_IMAGE_LIST_OrganizationTokenID")
+                .HasColumnName("OrganizationTokenID");
             entity.Property(e => e.OwnerMobileNumberTokenId).HasColumnName("OwnerMobileNumberTokenID");
             entity.Property(e => e.OwnerUserTokenId).HasColumnName("OwnerUserTokenID");
             entity.Property(e => e.RowDataTokenId)
@@ -2314,7 +2352,7 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.UploadDay).HasDefaultValueSql("(datepart(day,getdate()))", "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadDay");
             entity.Property(e => e.UploadMonth).HasDefaultValueSql("(datepart(month,getdate()))", "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadMonth");
             entity.Property(e => e.UploadTime)
-                .HasDefaultValue(new DateTime(2026, 12, 18, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadTime")
+                .HasDefaultValue(new DateTime(2026, 12, 28, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadTime")
                 .HasColumnType("smalldatetime");
             entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_USER_BLOG_POST_COMMENT_LIST_UploadYear");
             entity.Property(e => e.UpostId)
@@ -9320,15 +9358,35 @@ public partial class DBContextModel : DbContext
 
             entity.Property(e => e.UserLoginId).HasColumnName("UserLoginID");
             entity.Property(e => e.AccountType).HasDefaultValue("personal", "DF_ASKPEARLS_PORTAL_LOGIN_LIST_AccountType");
+            entity.Property(e => e.Age).HasColumnName("age");
             entity.Property(e => e.AndroidId).HasColumnName("AndroidID");
+            entity.Property(e => e.BackgroundImage)
+                .HasColumnType("image")
+                .HasColumnName("backgroundImage");
             entity.Property(e => e.CellIdentityGsm).HasColumnName("CellIdentityGSM");
+            entity.Property(e => e.City)
+                .HasMaxLength(45)
+                .IsUnicode(false)
+                .HasColumnName("city");
             entity.Property(e => e.CompanyTokenId)
                 .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_CompanyTokenID")
                 .HasColumnName("CompanyTokenID");
+            entity.Property(e => e.Country)
+                .HasMaxLength(45)
+                .IsUnicode(false)
+                .HasColumnName("country");
             entity.Property(e => e.CountryIsocode).HasColumnName("CountryISOCode");
             entity.Property(e => e.DeviceGlobalId).HasColumnName("DeviceGlobalID");
             entity.Property(e => e.DeviceId).HasColumnName("DeviceID");
+            entity.Property(e => e.FirstName)
+                .HasMaxLength(100)
+                .IsUnicode(false)
+                .HasColumnName("firstName");
             entity.Property(e => e.Gcmid).HasColumnName("GCMID");
+            entity.Property(e => e.Gender)
+                .HasMaxLength(10)
+                .IsUnicode(false)
+                .HasColumnName("gender");
             entity.Property(e => e.GroupIdlevel1).HasColumnName("GroupIDLevel1");
             entity.Property(e => e.IsActive).HasDefaultValue(false, "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_IsActive");
             entity.Property(e => e.IsDeviceOnRegister).HasDefaultValue(true, "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_IsDeviceOnRegister");
@@ -9338,15 +9396,55 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.LastActivityDay).HasDefaultValue(0, "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_BirthDateDay");
             entity.Property(e => e.LastActivityMonth).HasDefaultValue(0, "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_BirthDateMonth");
             entity.Property(e => e.LastActivityYear).HasDefaultValue(0, "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_BirthDateYear");
+            entity.Property(e => e.LoginType)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasDefaultValue("Tlkn2", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_loginType")
+                .HasColumnName("loginType");
+            entity.Property(e => e.LookingFor)
+                .HasMaxLength(10)
+                .IsUnicode(false)
+                .HasColumnName("lookingFor");
+            entity.Property(e => e.MailId)
+                .HasMaxLength(45)
+                .IsUnicode(false)
+                .HasColumnName("mailId");
             entity.Property(e => e.MmsUaprofUrl).HasColumnName("MmsUAProfUrl");
             entity.Property(e => e.MobileNumberFormatUs).HasColumnName("MobileNumberFormatUS");
             entity.Property(e => e.MobileNumberOutUs).HasColumnName("MobileNumberOutUS");
+            entity.Property(e => e.MyStatus)
+                .HasMaxLength(500)
+                .IsUnicode(false)
+                .HasDefaultValue("Add your today status here.", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_myStatus")
+                .HasColumnName("myStatus");
             entity.Property(e => e.NetworkCountryIso).HasColumnName("NetworkCountryISO");
+            entity.Property(e => e.OnlineStatus)
+                .HasMaxLength(10)
+                .IsUnicode(false)
+                .HasColumnName("onlineStatus");
             entity.Property(e => e.OrganizationTokenId)
                 .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_OrganizationTokenID")
                 .HasColumnName("OrganizationTokenID");
             entity.Property(e => e.OwnerMobileNumberTokenId).HasColumnName("OwnerMobileNumberTokenID");
+            entity.Property(e => e.OwnerUserSessionTokenId).HasColumnName("OwnerUserSessionTokenID");
             entity.Property(e => e.OwnerUserTokenId).HasColumnName("OwnerUserTokenID");
+            entity.Property(e => e.Password)
+                .HasMaxLength(45)
+                .IsUnicode(false)
+                .HasColumnName("password");
+            entity.Property(e => e.ProfileLanguageId)
+                .HasMaxLength(20)
+                .IsUnicode(false)
+                .HasColumnName("profileLanguageId");
+            entity.Property(e => e.ProfilePicture)
+                .HasColumnType("image")
+                .HasColumnName("profilePicture");
+            entity.Property(e => e.ProfilePictureStatus)
+                .HasMaxLength(50)
+                .IsUnicode(false)
+                .HasColumnName("profilePictureStatus");
+            entity.Property(e => e.RegistrationDate).HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_RegistrationDate");
+            entity.Property(e => e.RegistrationTime).HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_RegistrationTime");
             entity.Property(e => e.RemoveDate)
                 .HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_RemoveDate")
                 .HasColumnType("smalldatetime");
@@ -9359,10 +9457,32 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.RowViewTokenId)
                 .HasDefaultValueSql("(newid())", "DF_ASKPEARLS_PORTAL_LOGIN_LIST_RowViewTokenID_1")
                 .HasColumnName("RowViewTokenID");
+            entity.Property(e => e.SecretAnswer)
+                .HasMaxLength(100)
+                .IsUnicode(false)
+                .HasColumnName("secretAnswer");
+            entity.Property(e => e.SecretQuestion)
+                .HasMaxLength(100)
+                .IsUnicode(false)
+                .HasColumnName("secretQuestion");
             entity.Property(e => e.SimcountryIso).HasColumnName("SIMCountryISO");
             entity.Property(e => e.Simoperator).HasColumnName("SIMOperator");
             entity.Property(e => e.SimserialNumber).HasColumnName("SIMSerialNumber");
             entity.Property(e => e.Simstate).HasColumnName("SIMState");
+            entity.Property(e => e.SocialUserId)
+                .HasMaxLength(50)
+                .IsUnicode(false)
+                .HasColumnName("socialUSerID");
+            entity.Property(e => e.SocialUserName)
+                .HasMaxLength(50)
+                .IsUnicode(false)
+                .HasColumnName("socialUSerName");
+            entity.Property(e => e.States)
+                .HasMaxLength(50)
+                .IsUnicode(false);
+            entity.Property(e => e.Status)
+                .HasDefaultValue(2, "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_status")
+                .HasColumnName("status");
             entity.Property(e => e.StatusUpdateDate)
                 .HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_RemoveDate1")
                 .HasColumnType("smalldatetime");
@@ -9370,6 +9490,14 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.StatusUpdateMonth).HasDefaultValueSql("(datepart(month,getdate()))", "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_RemoveMonth1");
             entity.Property(e => e.StatusUpdateYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_RemoveYear1");
             entity.Property(e => e.SubscriberId).HasColumnName("SubscriberID");
+            entity.Property(e => e.Themes)
+                .HasMaxLength(400)
+                .IsUnicode(false)
+                .HasDefaultValue("NO", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_themes")
+                .HasColumnName("themes");
+            entity.Property(e => e.TodayFeeling)
+                .IsUnicode(false)
+                .HasColumnName("todayFeeling");
             entity.Property(e => e.UdeviceId).HasColumnName("UDeviceID");
             entity.Property(e => e.UploadDate)
                 .HasDefaultValueSql("(getdate())", "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_UploadDate")
@@ -9390,8 +9518,18 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.UploadTimeUtc).HasColumnName("UploadTimeUTC");
             entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_DEVICE_ONLINE_LIST_UploadYear");
             entity.Property(e => e.UploadYearUtc).HasColumnName("UploadYearUTC");
-            entity.Property(e => e.UserSessionId).HasColumnName("UserSessionID");
+            entity.Property(e => e.UserMood)
+                .HasMaxLength(10)
+                .IsUnicode(false)
+                .HasDefaultValue("90", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_userMood")
+                .HasColumnName("userMood");
+            entity.Property(e => e.UserPopular)
+                .HasMaxLength(10)
+                .IsUnicode(false)
+                .HasDefaultValue("1", "DF_ASKPEARLS_PORTAL_USER_LOGIN_LIST_userPopular")
+                .HasColumnName("userPopular");
             entity.Property(e => e.VisibleOnlineDateTimeMilliSec).HasDefaultValue("0", "DF_ASKPEARLS_USER_LOGIN_LIST_UploadDateTimeMilliSec1");
+            entity.Property(e => e.ZipCode).HasColumnName("zipCode");
         });
 
         modelBuilder.Entity<AskpearlsPortalUserMobileNumberHistoryList>(entity =>
@@ -11425,7 +11563,7 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.UploadDay).HasDefaultValueSql("(datepart(day,getdate()))", "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadDay");
             entity.Property(e => e.UploadMonth).HasDefaultValueSql("(datepart(month,getdate()))", "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadMonth");
             entity.Property(e => e.UploadTime)
-                .HasDefaultValue(new DateTime(2026, 12, 18, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadTime")
+                .HasDefaultValue(new DateTime(2026, 12, 28, 0, 0, 0, 0, DateTimeKind.Unspecified), "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadTime")
                 .HasColumnType("smalldatetime");
             entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_PORTAL_POST_COMMENT_LIST_UploadYear");
             entity.Property(e => e.UpostId).HasColumnName("UPostID");
@@ -12798,6 +12936,9 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.GenderId)
                 .HasDefaultValue(0, "DF_ASKPEARLS_PORTAL_USER_PROFILE_LIST_GenderID")
                 .HasColumnName("GenderID");
+            entity.Property(e => e.GoogleAvatarImageUrl)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_PROFILE_LIST_GoogleAvatarImageURL")
+                .HasColumnName("GoogleAvatarImageURL");
             entity.Property(e => e.HairId)
                 .HasDefaultValue(0, "DF_ASKPEARLS_PORTAL_USER_PROFILE_LIST_HairID")
                 .HasColumnName("HairID");
@@ -16880,6 +17021,9 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.OwnerMobileNumberTokenId)
                 .HasDefaultValueSql("((0))", "DF_ASKPEARLS_USER_SESSION_OwnerMobileNumberTokenID")
                 .HasColumnName("OwnerMobileNumberTokenID");
+            entity.Property(e => e.OwnerUserSessionTokenId)
+                .HasDefaultValueSql("((0))", "DF_ASKPEARLS_PORTAL_USER_SESSION_LIST_UserSessionTokenID1")
+                .HasColumnName("OwnerUserSessionTokenID");
             entity.Property(e => e.OwnerUserTokenId)
                 .HasDefaultValueSql("((0))", "DF_ASKPEARLS_USER_SESSION_OwnerUserTokenID")
                 .HasColumnName("OwnerUserTokenID");
@@ -23144,6 +23288,36 @@ public partial class DBContextModel : DbContext
                 .HasColumnName("YouTubeVideoURL");
         });
 
+        modelBuilder.Entity<AskpearlsPortalWebmasterCommunicationDraftList>(entity =>
+        {
+            entity.HasKey(e => e.DraftId).HasName("PK__ASKPEARL__3E93D63B9BF422F2");
+
+            entity.ToTable("ASKPEARLS_PORTAL_WEBMASTER_COMMUNICATION_DRAFT_LIST");
+
+            entity.Property(e => e.DraftId).HasColumnName("DraftID");
+            entity.Property(e => e.ActorSubject).HasMaxLength(200);
+            entity.Property(e => e.Channel).HasMaxLength(30);
+            entity.Property(e => e.CreatedAtUtc)
+                .HasPrecision(3)
+                .HasDefaultValueSql("(sysutcdatetime())");
+            entity.Property(e => e.Subject).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<AskpearlsPortalWebmasterStatusAuditList>(entity =>
+        {
+            entity.HasKey(e => e.AuditId).HasName("PK__ASKPEARL__A17F23B859394707");
+
+            entity.ToTable("ASKPEARLS_PORTAL_WEBMASTER_STATUS_AUDIT_LIST");
+
+            entity.Property(e => e.AuditId).HasColumnName("AuditID");
+            entity.Property(e => e.ActorSubject).HasMaxLength(200);
+            entity.Property(e => e.ChangedAtUtc)
+                .HasPrecision(3)
+                .HasDefaultValueSql("(sysutcdatetime())");
+            entity.Property(e => e.NewCode).HasMaxLength(30);
+            entity.Property(e => e.PreviousCode).HasMaxLength(30);
+        });
+
         modelBuilder.Entity<AskpearlsUserTokenPurchase>(entity =>
         {
             entity.HasKey(e => e.UpurchaseId);
@@ -23178,6 +23352,21 @@ public partial class DBContextModel : DbContext
             entity.Property(e => e.UploadYear).HasDefaultValueSql("(datepart(year,getdate()))", "DF_ASKPEARLS_USER_TOKEN_PURCHASE_UploadYear");
             entity.Property(e => e.UserId).HasColumnName("UserID");
             entity.Property(e => e.UserSessionId).HasColumnName("UserSessionID");
+        });
+
+        modelBuilder.Entity<AskpearlsWebmasterPortalStatusAuditList>(entity =>
+        {
+            entity.HasKey(e => e.AuditId).HasName("PK__ASKPEARL__A17F23B836E755C2");
+
+            entity.ToTable("ASKPEARLS_WEBMASTER_PORTAL_STATUS_AUDIT_LIST");
+
+            entity.Property(e => e.AuditId).HasColumnName("AuditID");
+            entity.Property(e => e.ActorSubject).HasMaxLength(200);
+            entity.Property(e => e.ChangedAtUtc)
+                .HasPrecision(3)
+                .HasDefaultValueSql("(sysutcdatetime())");
+            entity.Property(e => e.NewCode).HasMaxLength(30);
+            entity.Property(e => e.PreviousCode).HasMaxLength(30);
         });
 
         modelBuilder.Entity<AspNetRole1>(entity =>

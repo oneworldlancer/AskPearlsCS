@@ -17,6 +17,12 @@ public partial class AskpearlsPortalUserAvatarImageList
 
     public string? OwnerMobileNumberTokenId { get; set; }
 
+    public string? OrganizationTokenId { get; set; }
+
+    public string? CompanyTokenId { get; set; }
+
+    public string? GoogleAvatarImageUrl { get; set; }
+
     public string? GalleryId { get; set; }
 
     public string? ImageTokenId { get; set; }

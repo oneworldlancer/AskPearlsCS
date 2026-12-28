@@ -21,26 +21,24 @@ namespace AskPearlsCS_BLL.app_Service
             string? email,
             CancellationToken cancellationToken)
         {
-            var login = !string.IsNullOrWhiteSpace(googleId)
-                ? await _repository.GetLoginByGoogleIdAsync(
-                    googleId, cancellationToken)
-                : null;
-
-            login ??= !string.IsNullOrWhiteSpace(email)
-                ? await _repository.GetLoginByEmailAsync(
-                    email, cancellationToken)
-                : null;
-
-            if (login is null)
+            // This endpoint uses authenticated Google claims. Never fall back
+            // from a mismatched subject to an email-only login.
+            if (string.IsNullOrWhiteSpace(googleId) || string.IsNullOrWhiteSpace(email))
+                return null;
+            var login = await _repository.GetLoginByGoogleIdAsync(googleId, cancellationToken);
+            if (login is null || !string.Equals(login.SocialUserId, googleId, StringComparison.Ordinal) ||
+                !string.Equals(login.MailId.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(login.OwnerUserTokenId))
                 return null;
 
-            var userModel = await _repository.GetPortalUserByIdAsync(
-                login.UserId, cancellationToken);
+            var userModel = await _repository.GetAccountByOwnerUserTokenIdAsync(
+                login.OwnerUserTokenId, cancellationToken);
 
             var ownerUserTokenId = userModel?.OwnerUserTokenId;
             var emailAddress = userModel?.EmailAddress;
             if (userModel is null || string.IsNullOrWhiteSpace(ownerUserTokenId) ||
-                ownerUserTokenId.Trim() == "0" || string.IsNullOrWhiteSpace(emailAddress))
+                ownerUserTokenId.Trim() == "0" || string.IsNullOrWhiteSpace(emailAddress) ||
+                !string.Equals(emailAddress.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase))
                 return null;
 
             return new CurrentUserDto(

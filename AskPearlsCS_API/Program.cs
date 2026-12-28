@@ -278,122 +278,12 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// Retire the previous direct database-writing Google OAuth path.
+// The Portal uses the verified ID-token endpoint and the shared provisioning service.
 app.MapGet("/api/auth/google/start", () =>
-{
-    var properties = new AuthenticationProperties
-    {
-        RedirectUri = "/api/auth/google/complete"
-    };
-
-    return Results.Challenge(
-        properties,
-        new[] { GoogleDefaults.AuthenticationScheme });
-});
-
-app.MapGet("/api/auth/google/complete", async (
-    HttpContext context,
-    DBContextModel db) =>
-{
-    if (context.User.Identity?.IsAuthenticated != true)
-    {
-        return Results.Unauthorized();
-    }
-
-    var email = context.User.FindFirst(ClaimTypes.Email)?.Value;
-    var googleId =
-        context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-        ?? context.User.FindFirst("sub")?.Value;
-
-    if (string.IsNullOrWhiteSpace(email) ||
-        string.IsNullOrWhiteSpace(googleId))
-    {
-        return Results.BadRequest(
-            "Google did not return the required account details.");
-    }
-
-    if (email.Length > 45)
-    {
-        return Results.BadRequest(
-            "The Google email is longer than the database allows.");
-    }
-
-    if (googleId.Length > 50)
-    {
-        return Results.BadRequest(
-            "The Google account ID is longer than the database allows.");
-    }
-
-    var existingLogin = await db.UserLogins
-        .FirstOrDefaultAsync(user => user.SocialUserId == googleId);
-
-    if (existingLogin is not null)
-    {
-        return Results.Redirect("https://localhost:7022/dashboard");
-    }
-
-    await using var transaction =
-        await db.Database.BeginTransactionAsync();
-
-    try
-    {
-        var now = DateTime.Now;
-        var name = context.User.Identity?.Name ?? email;
-
-        var portalUser = new AskpearlsPortalUserList
-        {
-            RowViewTokenId = Guid.NewGuid(),
-            Email = email,
-            EmailAddress = email,
-            FirstName = name,
-            LoginType = "Google"
-        };
-
-        db.AskpearlsPortalUserLists.Add(portalUser);
-        await db.SaveChangesAsync();
-
-        var login = new UserLogin
-        {
-            UserId = checked((int)portalUser.UserId),
-            FirstName = name,
-            MailId = email,
-            RegistrationDate = DateOnly.FromDateTime(now),
-            RegistrationTime = TimeOnly.FromDateTime(now),
-            Status = 2,
-            LoginType = "Google",
-            SocialUserId = googleId,
-            SocialUserName = name
-        };
-
-        db.UserLogins.Add(login);
-
-        var account = new AskpearlsPortalUserAccountList
-        {
-            RowViewTokenId = Guid.NewGuid(),
-            OwnerUserTokenId = portalUser.UserId.ToString(),
-            AccountType = "personal",
-            AccountIsEnable = true,
-            AccountIsVisible = true,
-            IsPersonal = true,
-            IsDating = false,
-            IsBusiness = false,
-            IsActive = true
-        };
-
-        db.AskpearlsPortalUserAccountLists.Add(account);
-
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
-
-        return Results.Redirect("https://localhost:7022/dashboard");
-    }
-    catch
-    {
-        await transaction.RollbackAsync();
-
-        return Results.Problem(
-            "Google sign-in could not save the account.");
-    }
-});
+    Results.Problem("Use the AskPearls Portal to sign in with Google.", statusCode: 410));
+app.MapGet("/api/auth/google/complete", () =>
+    Results.Problem("Use the AskPearls Portal to sign in with Google.", statusCode: 410));
 
 app.MapGet("/api/auth/me", async (
     ClaimsPrincipal user,

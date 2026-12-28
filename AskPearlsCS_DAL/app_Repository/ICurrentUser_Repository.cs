@@ -7,12 +7,14 @@ using System.Text;
 namespace AskPearlsCS_DAL.app_Repository
 {
 
+    public sealed record PortalLoginIdentity(string? OwnerUserTokenId, string MailId, string? SocialUserId);
+
     public interface ICurrentUser_Repository
     {
-        Task<UserLogin?> GetLoginByGoogleIdAsync(
+        Task<PortalLoginIdentity?> GetLoginByGoogleIdAsync(
             string googleId, CancellationToken cancellationToken);
 
-        Task<UserLogin?> GetLoginByEmailAsync(
+        Task<PortalLoginIdentity?> GetLoginByEmailAsync(
             string email, CancellationToken cancellationToken);
 
         Task<AskpearlsPortalUserList?> GetPortalUserByIdAsync(

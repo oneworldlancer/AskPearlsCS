@@ -8,7 +8,7 @@ namespace AskPearlsCS_DAL.app_Repository;
 public sealed class GoogleAuth_Repository(
     DBContextModel db, IAccountProvisioning_Repository provisioning) : IGoogleAuth_Repository
 {
-    public async Task<(UserLogin Login, bool IsNewUser)?> ProvisionGoogleUserAsync(
+    public async Task<(long UserId, string Email, string? FirstName, bool IsNewUser)?> ProvisionGoogleUserAsync(
         string googleId, string email, string name, string? givenName, string? familyName, bool emailIsAuthoritative, string? googleAvatarImageUrl,
         CancellationToken cancellationToken)
     {
@@ -17,47 +17,43 @@ public sealed class GoogleAuth_Repository(
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
 
-        var login = await db.UserLogins.SingleOrDefaultAsync(
-            x => x.SocialUserId == googleId, cancellationToken);
-        if (login is null)
-        {
-            login = await db.UserLogins.SingleOrDefaultAsync(
-                x => x.MailId == email, cancellationToken);
-        }
+        // Include conflicting/inactive personal rows rather than skipping them.
+        var matches = await db.AskpearlsPortalUserLoginLists
+            .Where(x => x.AccountType == "personal" &&
+                (x.MailId == email || x.SocialUserId == googleId))
+            .Take(2).ToListAsync(cancellationToken);
+        if (matches.Count > 1) return null;
+        var login = matches.SingleOrDefault();
 
         if (login is not null)
         {
-            if (!string.Equals(login.MailId?.Trim(), email, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(login.SocialUserId) &&
-                    !string.Equals(login.SocialUserId, googleId, StringComparison.Ordinal)))
-                throw new UnauthorizedAccessException("Google account does not match the existing account.");
+            if (login.IsActive != true || login.IsVisible != true || login.Status != 2 ||
+                !string.Equals(login.LoginType, "Google", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(login.MailId.Trim(), email, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(login.SocialUserId, googleId, StringComparison.Ordinal) ||
+                string.IsNullOrWhiteSpace(login.OwnerUserTokenId) || login.OwnerUserTokenId.Trim() == "0")
+                return null;
 
-            var user = await db.AskpearlsPortalUserLists.SingleOrDefaultAsync(
-                x => x.UserId == login.UserId, cancellationToken);
-            // Never turn a disabled or hidden account back on during login.
-            if (user is null || user.IsActive == false || user.IsVisible == false ||
-                string.IsNullOrWhiteSpace(user.OwnerUserTokenId) || user.OwnerUserTokenId.Trim() == "0" ||
+            var owners = await db.AskpearlsPortalUserLists
+                .Where(x => x.OwnerUserTokenId == login.OwnerUserTokenId)
+                .Take(2).ToListAsync(cancellationToken);
+            if (owners.Count != 1) return null;
+            var user = owners[0];
+            if (user.IsActive == false || user.IsVisible == false ||
                 !string.Equals(user.EmailAddress?.Trim(), email, StringComparison.OrdinalIgnoreCase))
                 return null;
 
-            // Portal claims are currently resolved by email. Reject ambiguous
-            // application email identities rather than selecting an arbitrary owner.
+            // Reject ambiguous or conflicting application identities.
             if (await db.AskpearlsPortalUserLists.AnyAsync(x =>
-                x.UserId != user.UserId && x.EmailAddress == email, cancellationToken))
+                x.UserId != user.UserId && (x.EmailAddress == email || x.Email == email), cancellationToken) ||
+                await db.AskpearlsPortalUserLoginLists.AnyAsync(x =>
+                x.UserLoginId != login.UserLoginId && x.AccountType == "personal" &&
+                x.OwnerUserTokenId == login.OwnerUserTokenId, cancellationToken))
                 return null;
 
-            if (string.IsNullOrWhiteSpace(login.SocialUserId))
-            {
-                if (!emailIsAuthoritative)
-                    return null; // Existing account must be linked using a separate verified flow.
-                login.SocialUserId = googleId;
-                login.SocialUserName = Limit(name, 50);
-                login.LoginType = "Google";
-                await db.SaveChangesAsync(cancellationToken);
-            }
             await provisioning.InitializeAsync(user, false, googleAvatarImageUrl, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return (login, false);
+            return (user.UserId, login.MailId, user.FirstName, false);
         }
 
         // Google must be authoritative for new email-based accounts. A third-party
@@ -97,10 +93,17 @@ public sealed class GoogleAuth_Repository(
         db.AskpearlsPortalUserLists.Add(portalUser);
         await db.SaveChangesAsync(cancellationToken);
 
-        login = new UserLogin
+        login = new AskpearlsPortalUserLoginList
         {
-            UserId = checked((int)portalUser.UserId),
-            FirstName = Limit(firstName, 50),
+            RowViewTokenId = Guid.NewGuid(),
+            RowDataTokenId = Guid.NewGuid().ToString("N"),
+            OwnerUserTokenId = portalUser.OwnerUserTokenId,
+            AccountType = "personal",
+            IsActive = true,
+            IsVisible = true,
+            IsDeviceOnRegister = false,
+            UploadDate = now,
+            FirstName = firstName,
             MailId = email,
             RegistrationDate = DateOnly.FromDateTime(now),
             RegistrationTime = TimeOnly.FromDateTime(now),
@@ -109,12 +112,12 @@ public sealed class GoogleAuth_Repository(
             SocialUserId = googleId,
             SocialUserName = Limit(name, 50)
         };
-        db.UserLogins.Add(login);
+        db.AskpearlsPortalUserLoginLists.Add(login);
         await db.SaveChangesAsync(cancellationToken);
 
         await provisioning.InitializeAsync(portalUser, true, googleAvatarImageUrl, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return (login, true);
+        return (portalUser.UserId, login.MailId, portalUser.FirstName, true);
     }
 
     private static string Limit(string value, int max) =>

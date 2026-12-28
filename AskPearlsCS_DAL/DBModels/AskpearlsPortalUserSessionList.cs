@@ -23,6 +23,8 @@ public partial class AskpearlsPortalUserSessionList
 
     public string? UserSessionTokenId { get; set; }
 
+    public string? OwnerUserSessionTokenId { get; set; }
+
     public string? OwnerUserTokenId { get; set; }
 
     public string? OwnerMobileNumberTokenId { get; set; }

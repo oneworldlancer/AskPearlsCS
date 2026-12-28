@@ -12,7 +12,7 @@ public sealed class AccountProvisioning_Service(IGoogleAuth_Repository repositor
             googleId, email, name, givenName, familyName, emailIsAuthoritative, googleAvatarImageUrl, ct);
         if (result is not { } account) return null;
 
-        return new GoogleAuthResult(account.Login.UserId, account.Login.MailId,
-            account.Login.FirstName, account.IsNewUser);
+        return new GoogleAuthResult(account.UserId, account.Email,
+            account.FirstName, account.IsNewUser);
     }
 }

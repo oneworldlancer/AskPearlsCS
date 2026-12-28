@@ -21,6 +21,8 @@ public partial class AskpearlsPortalUserAccountList
 
     public string? OwnerMobileNumberTokenId { get; set; }
 
+    public string? GoogleAvatarImageUrl { get; set; }
+
     public string? AccountType { get; set; }
 
     public bool? AccountIsEnable { get; set; }

@@ -19,6 +19,8 @@ public partial class AskpearlsPortalUserProfileList
 
     public string? CompanyTokenId { get; set; }
 
+    public string? GoogleAvatarImageUrl { get; set; }
+
     public string? Gender { get; set; }
 
     public DateTime? BirthDate { get; set; }
