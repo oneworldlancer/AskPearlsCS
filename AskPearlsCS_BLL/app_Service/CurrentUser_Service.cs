@@ -1,4 +1,4 @@
-﻿using AskPearlsCS_DAL.app_Repository;
+using AskPearlsCS_DAL.app_Repository;
 
 using System;
 using System.Collections.Generic;
@@ -34,11 +34,8 @@ namespace AskPearlsCS_BLL.app_Service
             if (login is null)
                 return null;
 
-            //var portalUser = await _repository.GetPortalUserByIdAsync(
-            //    login.UserId, cancellationToken);
-
-            var userModel = await _repository.GetAccountByOwnerUserTokenIdAsync(
-                login.UserId.ToString(), cancellationToken);
+            var userModel = await _repository.GetPortalUserByIdAsync(
+                login.UserId, cancellationToken);
 
             var ownerUserTokenId = userModel?.OwnerUserTokenId;
             var emailAddress = userModel?.EmailAddress;

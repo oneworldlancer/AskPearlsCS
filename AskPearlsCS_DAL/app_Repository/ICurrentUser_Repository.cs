@@ -1,4 +1,4 @@
-﻿using AskPearlsCS_DAL.DBModels;
+using AskPearlsCS_DAL.DBModels;
 
 using System;
 using System.Collections.Generic;
@@ -15,8 +15,8 @@ namespace AskPearlsCS_DAL.app_Repository
         Task<UserLogin?> GetLoginByEmailAsync(
             string email, CancellationToken cancellationToken);
 
-        //Task<AskpearlsPortalUserList?> GetPortalUserByIdAsync(
-        //    long userId, CancellationToken cancellationToken);
+        Task<AskpearlsPortalUserList?> GetPortalUserByIdAsync(
+            long userId, CancellationToken cancellationToken);
 
         Task<AskpearlsPortalUserList?> GetAccountByOwnerUserTokenIdAsync(
             string ownerUserTokenId, CancellationToken cancellationToken);

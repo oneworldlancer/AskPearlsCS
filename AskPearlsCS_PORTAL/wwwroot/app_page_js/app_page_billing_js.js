@@ -190,7 +190,7 @@
         } catch (e) { status.textContent = e.message; } finally { root.dataset.downgradeBusy = '0'; }
     }
     const management = '/Account/Api/billing-management';
-    async function managementRequest (path, options = {}) { const r = await fetch(management + path, { credentials: 'same-origin', cache: 'no-store', ...options, headers: { Accept: 'application/json', ...options.headers } }); if (!r.ok) throw Error(r.status === 404 ? 'No billing record is available for this account.' : `Billing request failed (${ r.status }).`); return r.json(); }
+    async function managementRequest (path, options = {}) { const r = await fetch(management + path, { credentials: 'same-origin', cache: 'no-store', ...options, headers: { Accept: 'application/json', ...options.headers } }); if (!r.ok) throw Error(r.status === 404 ? 'Billing information is unavailable for this account.' : `Billing request failed (${ r.status }).`); return r.json(); }
     function amount (t) { try { const f = new Intl.NumberFormat('en-US', { style: 'currency', currency: t.currency }); const digits = f.resolvedOptions().maximumFractionDigits; const n = Number(t.totalMinor); return t.totalMinor != null && t.totalMinor !== '' && Number.isSafeInteger(n) ? f.format(n / 10 ** digits) : 'Unavailable'; } catch { return 'Unavailable'; } }
     async function openDocument (root, button, path, portal = false) { const status = root.querySelector('[data-billing-status]'); const tab = window.open('about:blank', '_blank'); if (!tab) { status.textContent = 'Allow popups to open billing documents.'; return; } tab.opener = null; button.disabled = true; try { const token = root.querySelector('input[name="__RequestVerificationToken"]')?.value; if (portal && !token) throw Error('Missing security token.'); const result = await managementRequest(path, portal ? { method: 'POST', headers: { RequestVerificationToken: token } } : {}); const url = new URL(result.url); const host = url.hostname.toLowerCase(); if (url.protocol !== 'https:' || url.username || url.password || url.port || !(host === 'paddle.com' || host.endsWith('.paddle.com') || (!portal && host === 's3.us-east-1.amazonaws.com'))) throw Error('Invalid billing link.'); tab.location.replace(url.href); status.textContent = ''; } catch (e) { tab.close(); status.textContent = e.message; } finally { button.disabled = false; } }
     async function transactionTable (root, invoiceOnly) { const rows = await managementRequest('/transactions'); if (!Array.isArray(rows)) throw Error('Invalid transaction response.'); const items = rows.filter(t => t.status === 'completed' && (!invoiceOnly || t.invoiceNumber)); if (!items.length) return el('p', invoiceOnly ? 'No invoices available.' : 'No payments available.'); const wrap = el('div', null, 'table-responsive'); const table = el('table', null, 'table align-middle'); const head = el('thead'), tr = el('tr'); for (const label of [ 'Invoice', 'Date', 'Status', 'Total', 'Action' ]) { const th = el('th', label); th.scope = 'col'; tr.append(th); } head.append(tr); table.append(head); const tbody = el('tbody'); tbody.dataset.apBillingPageRows = invoiceOnly ? 'Invoices' : 'Payments'; for (const t of items) { const row = el('tr'); for (const value of [ t.invoiceNumber || '—', date(t.date), t.status || 'Unknown', amount(t) ]) row.append(el('td', value)); const cell = el('td'); const can = t.status === 'completed' && /^txn_[a-zA-Z0-9]{1,64}$/.test(t.id || ''); const action = btn('Download PDF', can ? () => openDocument(root, action, '/invoice/' + encodeURIComponent(t.id)) : null); cell.append(action); row.append(cell); tbody.append(row); } table.append(tbody); wrap.append(table); return wrap; }
@@ -237,7 +237,50 @@
         const body = root.querySelector('[data-billing-content]'), c = d.current;
         if (!body) return;
         body.replaceChildren();
-        switch (root.dataset.billingSection) { case 'subscription': body.append(currentSubscription(root, c), usage(c), subscriptionHistory(d.history || [])); break; case 'subscription-plans': plans(root, body, d); break; case 'subscription-usage': body.append(usage(c)); break; case 'billing-payments': body.append(grid(card('Payment provider', el('p', d.paymentStatus)), card('Subscription', line('Plan', c.plan), line('Period ends', date(c.currentPeriodEndUtc)))), card('Payment history', await transactionTable(root, false))); break; case 'billing-invoices': body.append(card('Invoices & receipts', await transactionTable(root, true))); break; case 'billing-settings': { const manage = btn('Manage billing in Paddle', () => openDocument(root, manage, '/portal', true)); body.append(card('Payment settings', el('p', 'Manage your payment methods and subscription through Paddle.'), manage)); } break; }pageBillingLists(body);
+        switch (root.dataset.billingSection) {
+            case 'subscription': body.append(currentSubscription(root, c), usage(c), subscriptionHistory(d.history || [])); break;
+            case 'subscription-plans': plans(root, body, d); break;
+            case 'subscription-usage': body.append(usage(c)); break;
+            case 'billing-payments':
+            case 'billing-invoices':
+            case 'billing-settings': {
+                const availability = await managementRequest('/availability');
+                if (!root.isConnected) return;
+                if (availability?.state === 'free_without_billing') {
+                    // Guard against mismatched snapshots during an upgrade.
+                    if (c.isProvisioned !== true || normalizePlan(c.plan) !== 'free' || normalizePlan(c.status) !== 'active')
+                        throw Error('Subscription changed. Refresh billing information.');
+                    const section = root.dataset.billingSection;
+                    if (section === 'billing-payments') {
+                        body.append(grid(card('Payment provider', el('p', 'No payment method required for the Free plan.')),
+                            card('Subscription', line('Plan', c.plan), line('Period ends', date(c.currentPeriodEndUtc)))),
+                            card('Payment history', el('p', 'No payments yet. You are currently on the Free plan.')));
+                    } else if (section === 'billing-invoices') {
+                        body.append(card('Invoices & receipts', el('p', 'No invoices yet. Your invoices and receipts will appear here after a payment.')));
+                    } else {
+                        body.append(card('Payment settings', el('p', 'Your Free plan does not require a payment method.'),
+                            nav('View plans', 'subscription-plans')));
+                    }
+                    break;
+                }
+                if (availability?.state !== 'customer_linked')
+                    throw Error('Billing availability could not be verified.');
+                if (root.dataset.billingSection === 'billing-payments') {
+                    const table = await transactionTable(root, false);
+                    if (!root.isConnected) return;
+                    body.append(grid(card('Payment provider', el('p', d.paymentStatus)), card('Subscription', line('Plan', c.plan), line('Period ends', date(c.currentPeriodEndUtc)))), card('Payment history', table));
+                } else if (root.dataset.billingSection === 'billing-invoices') {
+                    const table = await transactionTable(root, true);
+                    if (!root.isConnected) return;
+                    body.append(card('Invoices & receipts', table));
+                } else {
+                    const manage = btn('Manage billing in Paddle', () => openDocument(root, manage, '/portal', true));
+                    body.append(card('Payment settings', el('p', 'Manage your payment methods and subscription through Paddle.'), manage));
+                }
+                break;
+            }
+        }
+        pageBillingLists(body);
         renderedBilling.add(root);
         renderedOverview.set(root, overviewFingerprint(root, d));
     }
@@ -376,6 +419,7 @@
     }
     const initialized = new WeakSet(); function scan () { document.querySelectorAll('[data-billing-section]').forEach(root => { if (initialized.has(root)) return; if (!root.querySelector('[data-billing-status]') || !root.querySelector('[data-billing-content]')) return; initialized.add(root); root.querySelector('[data-billing-refresh]')?.addEventListener('click', () => load(root)); load(root); }); } function start () { if (window.__askPearlsBillingObserver) return; window.__askPearlsBillingObserver = new MutationObserver(scan); window.__askPearlsBillingObserver.observe(document.body, { childList: true, subtree: true }); scan(); startPassiveBilling(); } if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();
+
 
 
 

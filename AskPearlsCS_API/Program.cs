@@ -100,6 +100,8 @@ builder.Services.AddScoped<IAccountSettings_Repository, AccountSettings_Reposito
 
 builder.Services.AddScoped<IAccountSettings_Service, AccountSettings_Service>();
 
+builder.Services.AddScoped<IAccountProvisioning_Repository, AccountProvisioning_Repository>();
+builder.Services.AddScoped<IAccountProvisioning_Service, AccountProvisioning_Service>();
 builder.Services.AddScoped<IGoogleAuth_Repository, GoogleAuth_Repository>();
 builder.Services.AddScoped<IGoogleAuth_Service, GoogleAuth_Service>();
 

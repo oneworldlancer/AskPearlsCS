@@ -30,6 +30,27 @@ public sealed class BillingCustomer_Repository(DBContextModel db)
         return p.ProviderSubscriptionTokenId;
     }
 
+    // Only classify a genuinely unbilled Free account as an empty billing state.
+    // Historical, inactive, ambiguous and other-environment records must not be
+    // silently hidden. A checkout record may represent an unsettled payment.
+    public async Task<bool> IsUnbilledFreeAsync(string owner, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(owner) || owner == "0") return false;
+        if (await db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>()
+            .AsNoTracking().AnyAsync(x => x.OwnerUserTokenId == owner, ct)) return false;
+        if (await db.Set<AskpearlsPortalUserSubscriptionBillingCheckoutList>()
+            .AsNoTracking().AnyAsync(x => x.OwnerUserTokenId == owner, ct)) return false;
+        if (await db.AskpearlsPortalUserSubscriptionLists.AsNoTracking()
+            .AnyAsync(x => x.OwnerUserTokenId == owner &&
+                (x.SubscriptionCode == null || x.SubscriptionCode.Trim().ToLower() != "free" ||
+                 x.SubscriptionPlan == null || x.SubscriptionPlan.Trim().ToLower() != "free"), ct))
+            return false;
+
+        var current = await new Subscription_Repository(db).GetCurrentAsync(owner, ct);
+        return current is { IsProvisioned: true, Status: "active" } &&
+            string.Equals(current.Plan, "free", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<string?> FindAsync(string owner, CancellationToken ct)
     {
         var rows = db.Set<AskpearlsPortalUserSubscriptionBillingProviderList>().AsNoTracking()
@@ -42,3 +63,4 @@ public sealed class BillingCustomer_Repository(DBContextModel db)
         return id;
     }
 }
+

@@ -1,16 +1,14 @@
-﻿using AskPearlsCS_DAL.app_Repository;
-
 using Google.Apis.Auth;
 
 namespace AskPearlsCS_BLL.app_Service;
 
 public sealed class GoogleAuth_Service : IGoogleAuth_Service
 {
-    private readonly IGoogleAuth_Repository _repository;
+    private readonly IAccountProvisioning_Service _provisioning;
 
-    public GoogleAuth_Service(IGoogleAuth_Repository repository)
+    public GoogleAuth_Service(IAccountProvisioning_Service provisioning)
     {
-        _repository = repository;
+        _provisioning = provisioning;
     }
 
     public async Task<GoogleAuthResult?> ValidateAndProvisionAsync(
@@ -41,38 +39,11 @@ public sealed class GoogleAuth_Service : IGoogleAuth_Service
         if (email.Length > 45 || googleId.Length > 50)
             return null;
 
-        var login = await _repository.GetByGoogleIdAsync(
-            googleId, cancellationToken);
+        var emailIsAuthoritative = email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(payload.HostedDomain);
 
-        if (login is not null)
-        {
-            return new GoogleAuthResult(
-                login.UserId, login.MailId, login.FirstName, false);
-        }
-
-        login = await _repository.GetByEmailAsync(
-            email, cancellationToken);
-
-        if (login is not null)
-        {
-            if (!string.IsNullOrWhiteSpace(login.SocialUserId) &&
-                login.SocialUserId != googleId)
-            {
-                throw new UnauthorizedAccessException(
-                    "This email is already linked to another Google account.");
-            }
-
-            login = await _repository.LinkGoogleIdAsync(
-                login, googleId, name, cancellationToken);
-
-            return new GoogleAuthResult(
-                login.UserId, login.MailId, login.FirstName, false);
-        }
-
-        login = await _repository.CreateGoogleUserAsync(
-            googleId, email, name, cancellationToken);
-
-        return new GoogleAuthResult(
-            login.UserId, login.MailId, login.FirstName, true);
+        return await _provisioning.ProvisionVerifiedGoogleUserAsync(
+            googleId, email, name, payload.GivenName, payload.FamilyName, emailIsAuthoritative,
+            cancellationToken);
     }
 }

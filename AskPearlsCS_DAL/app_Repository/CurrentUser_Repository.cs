@@ -1,4 +1,4 @@
-﻿using AskPearlsCS_DAL.DBContext;
+using AskPearlsCS_DAL.DBContext;
 using AskPearlsCS_DAL.DBModels;
 
 using Microsoft.EntityFrameworkCore;
@@ -33,12 +33,13 @@ namespace AskPearlsCS_DAL.app_Repository
                 x => x.MailId == email, cancellationToken);
         }
 
-        //public Task<AskpearlsPortalUserList?> GetPortalUserByIdAsync(
-        //    long userId, CancellationToken cancellationToken)
-        //{
-        //    return _db.AskpearlsPortalUserLists.FirstOrDefaultAsync(
-        //        x => x.UserId == userId, cancellationToken);
-        //}
+        public Task<AskpearlsPortalUserList?> GetPortalUserByIdAsync(
+            long userId, CancellationToken cancellationToken)
+        {
+            return _db.AskpearlsPortalUserLists.FirstOrDefaultAsync(
+                x => x.UserId == userId && x.IsActive != false && x.IsVisible != false,
+                cancellationToken);
+        }
 
         public Task<AskpearlsPortalUserList?>
             GetAccountByOwnerUserTokenIdAsync(
@@ -64,7 +65,7 @@ namespace AskPearlsCS_DAL.app_Repository
                 return Task.FromResult<AskpearlsPortalUserList?>(null);
 
             return _db.AskpearlsPortalUserLists.FirstOrDefaultAsync(
-                x => x.EmailAddress == email,
+                x => x.EmailAddress == email && x.IsActive != false && x.IsVisible != false,
                 cancellationToken);
            
             

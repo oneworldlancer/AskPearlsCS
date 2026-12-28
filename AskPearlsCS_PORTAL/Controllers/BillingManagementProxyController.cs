@@ -7,6 +7,7 @@ namespace AskPearlsCS_PORTAL.Controllers;
 [ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
 public sealed class BillingManagementProxyController(IHttpClientFactory clients,IConfiguration configuration,ICurrentUserContext_Service current,IApiJwtToken_Service jwt) : Controller
 {
+    [HttpGet("availability")] public Task<IActionResult> Availability(CancellationToken ct)=>Forward(HttpMethod.Get,"availability",ct);
     [HttpGet("transactions")] public Task<IActionResult> Transactions(CancellationToken ct)=>Forward(HttpMethod.Get,"transactions",ct);
     [HttpGet("invoice/{id}")] public Task<IActionResult> Invoice(string id,CancellationToken ct)=>Forward(HttpMethod.Get,"invoice/"+Uri.EscapeDataString(id),ct);
     [HttpPost("portal"),ValidateAntiForgeryToken] public Task<IActionResult> Portal(CancellationToken ct)=>Forward(HttpMethod.Post,"portal",ct);
@@ -21,3 +22,4 @@ public sealed class BillingManagementProxyController(IHttpClientFactory clients,
         catch(UnauthorizedAccessException){return Unauthorized();} catch(InvalidOperationException){return Problem(statusCode:500,title:"Invalid configuration");} catch(HttpRequestException){return Problem(statusCode:502,title:"API unavailable");} catch(OperationCanceledException) when(!ct.IsCancellationRequested){return Problem(statusCode:504,title:"API timed out");}
     }
 }
+

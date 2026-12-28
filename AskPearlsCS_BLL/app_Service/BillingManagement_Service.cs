@@ -23,9 +23,21 @@ public sealed class BillingManagement_Service(BillingCustomer_Repository reposit
         return await repository.FindAsync(owner, ct);
     }
     private static string? Str(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    // Return a server-verified state without exposing provider customer identifiers.
+    public async Task<object?> AvailabilityAsync(string owner, CancellationToken ct)
+    {
+        if (await CustomerAsync(owner, ct) is not null)
+            return new { state = "customer_linked" };
+        if (await repository.IsUnbilledFreeAsync(owner, ct))
+            return new { state = "free_without_billing" };
+        return null;
+    }
+
     public async Task<object?> TransactionsAsync(string owner, CancellationToken ct)
     {
-        var customer = await CustomerAsync(owner, ct); if (customer == null) return null;
+        var customer = await CustomerAsync(owner, ct);
+        if (customer == null)
+            return await repository.IsUnbilledFreeAsync(owner, ct) ? Array.Empty<object>() : null;
         var data = await SendAsync(HttpMethod.Get, "transactions?customer_id=" + Uri.EscapeDataString(customer) + "&per_page=30&order_by=created_at%5BDESC%5D", null, ct);
         return data.EnumerateArray().Where(x => Str(x,"customer_id") == customer).Select(x => {
             var totals = x.GetProperty("details").GetProperty("totals");
@@ -170,3 +182,4 @@ public sealed class BillingManagement_Service(BillingCustomer_Repository reposit
 
 
 }
+

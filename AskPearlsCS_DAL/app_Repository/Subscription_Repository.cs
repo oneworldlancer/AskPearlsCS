@@ -4,6 +4,7 @@ using AskPearlsCS_DAL.DBContext;
 using AskPearlsCS_DAL.DBModels;
 using AskPearlsCS_DOMAIN.app_ContractsManager;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AskPearlsCS_DAL.app_Repository;
 
@@ -36,6 +37,18 @@ public sealed partial class Subscription_Repository : ISubscription_Repository
     {
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (!await UserExists(owner, ct)) return false;
+        await EnsureFreeWithinTransactionAsync(owner, ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    internal async Task EnsureFreeWithinTransactionAsync(string owner, CancellationToken ct)
+    {
+        if (_db.Database.CurrentTransaction is not { } transaction ||
+            transaction.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable)
+            throw new InvalidOperationException("Free provisioning requires a serializable transaction.");
+        if (!await UserExists(owner, ct))
+            throw new InvalidOperationException("Account is not eligible for subscription provisioning.");
         // Preserve historical subscriptions. Provision only if none exists at all.
         if (!await _db.AskpearlsPortalUserSubscriptionLists.AsNoTracking()
             .AnyAsync(x => x.OwnerUserTokenId == owner, ct))
@@ -81,8 +94,6 @@ public sealed partial class Subscription_Repository : ISubscription_Repository
                 owner, "SUBSCRIPTION_CREATED", "billing", "Free Subscription Activated",
                 "Your free AskPearls subscription is active."), ct);
         }
-        await tx.CommitAsync(ct);
-        return true;
     }
 
     public async Task<SubscriptionCurrentDto?> GetCurrentAsync(string owner, CancellationToken ct = default)

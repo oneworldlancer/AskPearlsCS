@@ -7,6 +7,7 @@ namespace AskPearlsCS_API.Controllers;
 [ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
 public sealed class BillingManagementController(BillingManagement_Service billing, ICurrentUserContext_Service current, IConfiguration config) : ControllerBase
 {
+    [HttpGet("availability")] public Task<IActionResult> Availability(CancellationToken ct) => Run(async o => await billing.AvailabilityAsync(o,ct));
     [HttpGet("transactions")] public Task<IActionResult> Transactions(CancellationToken ct) => Run(async o => await billing.TransactionsAsync(o,ct));
     [HttpGet("invoice/{id}")] public Task<IActionResult> Invoice(string id, CancellationToken ct) => Run(async o => { var url=await billing.InvoiceAsync(o,id,ct); return url == null ? null : new { url }; });
     [HttpPost("portal")] public Task<IActionResult> Portal(CancellationToken ct) => Run(async o => { var url=await billing.PortalAsync(o,ct); return url == null ? null : new { url }; });
@@ -42,3 +43,4 @@ public sealed class BillingManagementController(BillingManagement_Service billin
         catch(OperationCanceledException) when(!HttpContext.RequestAborted.IsCancellationRequested) { return Problem(statusCode:504,title:"Billing provider timed out"); }
     }
 }
+
