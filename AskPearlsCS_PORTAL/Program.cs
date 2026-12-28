@@ -92,6 +92,34 @@ builder.Services
 
         options.SaveTokens = true;
 
+        // A declined Google consent screen is an expected outcome, not a crash.
+        options.Events.OnAccessDenied = context =>
+        {
+            context.HandleResponse();
+            context.Response.Headers["Cache-Control"] = "no-store";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Redirect(context.Request.PathBase
+                .Add(new PathString(PortalFriendlyErrors.CancelledPath)).ToUriComponent());
+            return Task.CompletedTask;
+        };
+
+        // Correlation failures and other remote authentication failures are distinct.
+        options.Events.OnRemoteFailure = context =>
+        {
+            context.HandleResponse();
+            var reference = Guid.NewGuid().ToString("N");
+            context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("AskPearls.GoogleSignIn")
+                .LogWarning("Google remote sign-in failed. Reference: {Reference}; trace: {TraceId}",
+                    reference, context.HttpContext.TraceIdentifier);
+            context.Response.Headers["Cache-Control"] = "no-store";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Redirect(context.Request.PathBase
+                .Add(new PathString(PortalFriendlyErrors.FailedPath)).ToUriComponent() +
+                "?ref=" + reference);
+            return Task.CompletedTask;
+        };
+
         options.Events.OnCreatingTicket = context =>
         {
             var response = context.TokenResponse.Response;
@@ -227,13 +255,26 @@ var app = builder.Build();
 // 11. ERROR HANDLING AND HTTPS
 // ============================================================
 
+// Handle unexpected exceptions even in LOCAL QA. Keep technical details in logs.
+// The standalone handler does not re-enter MVC or the maintenance middleware.
+app.UseExceptionHandler(errorApp =>
+    errorApp.Run(PortalFriendlyErrors.WriteUnhandledAsync));
+
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
 
 app.UseHttpsRedirection();
+
+// Decorate only empty HTTP errors for browser documents; do not rewrite
+// existing JSON, API responses, maintenance pages or static asset failures.
+app.UseStatusCodePages(async statusContext =>
+{
+    var context = statusContext.HttpContext;
+    if (PortalFriendlyErrors.IsBrowserDocument(context.Request))
+        await PortalFriendlyErrors.WritePageAsync(context, context.Response.StatusCode);
+});
 
 
 // ============================================================
@@ -260,6 +301,16 @@ app.UseAuthorization();
 // ============================================================
 
 app.MapStaticAssets();
+
+// Clean URLs: never render the OAuth callback query or its protected state.
+app.MapGet(PortalFriendlyErrors.CancelledPath, (HttpContext context) =>
+    PortalFriendlyErrors.WritePageAsync(context, StatusCodes.Status200OK,
+        signIn: true, cancelled: true)).AllowAnonymous();
+
+app.MapGet(PortalFriendlyErrors.FailedPath, (HttpContext context) =>
+    PortalFriendlyErrors.WritePageAsync(context, StatusCodes.Status400BadRequest,
+        signIn: true,
+        referenceId: PortalFriendlyErrors.GetSignInReference(context.Request))).AllowAnonymous();
 
 
 // ============================================================

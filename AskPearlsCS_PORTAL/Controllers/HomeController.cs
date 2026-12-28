@@ -1,10 +1,8 @@
-using AskPearlsCS_PORTAL.Models;
+using AskPearlsCS_PORTAL.app_Utility;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-
-using System.Diagnostics;
 
 using AskPearlsCS_DOMAIN.app_Identity;
 using System.Net.Http.Json;
@@ -248,18 +246,18 @@ namespace AskPearlsCS_PORTAL.Controllers
             var externalInfo = await _signInManager.GetExternalLoginInfoAsync();
 
             if (externalInfo is null)
-                return RedirectToAction(nameof(Index));
+                return await FailGoogleSignInAsync(400, "missing_external_login");
 
             var idToken =
                 externalInfo.AuthenticationProperties?.GetTokenValue("id_token");
 
             if (string.IsNullOrWhiteSpace(idToken))
-                return BadRequest("Google did not return an ID token.");
+                return await FailGoogleSignInAsync(400, "missing_id_token");
 
             var apiBaseUrl = _configuration["AskPearlsApi:BaseUrl"];
 
             if (string.IsNullOrWhiteSpace(apiBaseUrl))
-                return Problem("AskPearls API URL is not configured.");
+                return await FailGoogleSignInAsync(500, "missing_api_configuration");
 
             var client = _httpClientFactory.CreateClient();
 
@@ -269,14 +267,18 @@ namespace AskPearlsCS_PORTAL.Controllers
                 cancellationToken);
 
             if (!apiResponse.IsSuccessStatusCode)
-                return Unauthorized("The API could not validate this Google account.");
+            {
+                var unavailable = (int)apiResponse.StatusCode >= 500 ||
+                    (int)apiResponse.StatusCode == 429;
+                return await FailGoogleSignInAsync(unavailable ? 503 : 401, "api_validation_failed");
+            }
 
             var validatedUser =
                 await apiResponse.Content.ReadFromJsonAsync<GoogleAuthApiResult>(
                     cancellationToken);
 
             if (validatedUser is null)
-                return Unauthorized("The API returned no user profile.");
+                return await FailGoogleSignInAsync(502, "missing_api_profile");
 
             var identityUser = await _userManager.FindByLoginAsync(
                 externalInfo.LoginProvider,
@@ -300,7 +302,7 @@ namespace AskPearlsCS_PORTAL.Controllers
                     var createResult = await _userManager.CreateAsync(identityUser);
 
                     if (!createResult.Succeeded)
-                        return Problem("Could not create the Portal Identity user.");
+                        return await FailGoogleSignInAsync(500, "identity_create_failed");
                 }
 
                 var addLoginResult = await _userManager.AddLoginAsync(
@@ -311,7 +313,7 @@ namespace AskPearlsCS_PORTAL.Controllers
                         externalInfo.ProviderDisplayName));
 
                 if (!addLoginResult.Succeeded)
-                    return Problem("Could not link the Google account to the Portal user.");
+                    return await FailGoogleSignInAsync(500, "identity_link_failed");
             }
 
 
@@ -327,9 +329,7 @@ namespace AskPearlsCS_PORTAL.Controllers
             if (userModel is null ||
                 string.IsNullOrWhiteSpace(userModel.OwnerUserTokenID))
             {
-                return Problem(
-                    "The authenticated Google account does not have " +
-                    "a valid AskPearls user record.");
+                return await FailGoogleSignInAsync(500, "missing_application_user");
             }
 
             // Persist the claims in ASP.NET Core Identity.
@@ -344,8 +344,7 @@ namespace AskPearlsCS_PORTAL.Controllers
 
             if (!claimsResult.Succeeded)
             {
-                return Problem(
-                    "Could not synchronize the AskPearls user claims.");
+                return await FailGoogleSignInAsync(500, "claim_sync_failed");
             }
 
             // Sign in using the normal Identity principal.
@@ -403,6 +402,18 @@ namespace AskPearlsCS_PORTAL.Controllers
             return Redirect("/dashboard");
         }
 
+        private async Task<IActionResult> FailGoogleSignInAsync(int status, string stage)
+        {
+            HttpContext.RequestServices.GetRequiredService<ILogger<HomeController>>()
+                .LogWarning("Google sign-in stopped at {Stage}. Reference: {TraceId}",
+                    stage, HttpContext.TraceIdentifier);
+
+            // Remove the temporary external ticket only; do not sign out an
+            // existing application session or modify user records on failure.
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+            return PortalFriendlyErrors.Page(HttpContext, status, signIn: true);
+        }
+
         private sealed record GoogleAuthApiResult(
             long UserId,
             string Email,
@@ -434,10 +445,11 @@ namespace AskPearlsCS_PORTAL.Controllers
             return View();
         }
 
+        [AllowAnonymous]
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult Error()
         {
-            return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+            return PortalFriendlyErrors.Page(HttpContext, StatusCodes.Status500InternalServerError);
         }
     }
 }

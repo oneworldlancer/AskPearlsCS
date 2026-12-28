@@ -1,4 +1,5 @@
 <Solution>
+  <Folder Name="/QA/" />
   <Project Path="../AskPearlsCS_API/AskPearlsCS_API.csproj" Id="a18d30cc-8c57-43dd-acb7-551d0cfa11e1" />
   <Project Path="../AskPearlsCS_BLL/AskPearlsCS_BLL.csproj" Id="cf27d37b-32ab-4af7-9014-c32b1430e01a" />
   <Project Path="../AskPearlsCS_BLOG/AskPearlsCS_BLOG.csproj" Id="4bd836a6-318f-489a-b8ee-47c9479c2991" />
