@@ -1,4 +1,5 @@
 using Google.Apis.Auth;
+using AskPearlsCS_DOMAIN.app_Helpers;
 
 namespace AskPearlsCS_BLL.app_Service;
 
@@ -44,6 +45,7 @@ public sealed class GoogleAuth_Service : IGoogleAuth_Service
 
         return await _provisioning.ProvisionVerifiedGoogleUserAsync(
             googleId, email, name, payload.GivenName, payload.FamilyName, emailIsAuthoritative,
+            GoogleAvatarUrl.Normalize(payload.Picture),
             cancellationToken);
     }
 }

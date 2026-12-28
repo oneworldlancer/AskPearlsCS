@@ -9,7 +9,7 @@ public sealed class GoogleAuth_Repository(
     DBContextModel db, IAccountProvisioning_Repository provisioning) : IGoogleAuth_Repository
 {
     public async Task<(UserLogin Login, bool IsNewUser)?> ProvisionGoogleUserAsync(
-        string googleId, string email, string name, string? givenName, string? familyName, bool emailIsAuthoritative,
+        string googleId, string email, string name, string? givenName, string? familyName, bool emailIsAuthoritative, string? googleAvatarImageUrl,
         CancellationToken cancellationToken)
     {
         // Both lookup and insertion occur under the same transaction so
@@ -55,7 +55,7 @@ public sealed class GoogleAuth_Repository(
                 login.LoginType = "Google";
                 await db.SaveChangesAsync(cancellationToken);
             }
-            await provisioning.InitializeAsync(user, false, cancellationToken);
+            await provisioning.InitializeAsync(user, false, googleAvatarImageUrl, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return (login, false);
         }
@@ -112,7 +112,7 @@ public sealed class GoogleAuth_Repository(
         db.UserLogins.Add(login);
         await db.SaveChangesAsync(cancellationToken);
 
-        await provisioning.InitializeAsync(portalUser, true, cancellationToken);
+        await provisioning.InitializeAsync(portalUser, true, googleAvatarImageUrl, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (login, true);
     }

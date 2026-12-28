@@ -12,7 +12,7 @@ public sealed class AccountProvisioning_Repository(DBContextModel db) : IAccount
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public async Task InitializeAsync(AskpearlsPortalUserList user, bool isNewUser, CancellationToken ct)
+    public async Task InitializeAsync(AskpearlsPortalUserList user, bool isNewUser, string? googleAvatarImageUrl, CancellationToken ct)
     {
         if (db.Database.CurrentTransaction is not { } tx ||
             tx.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable)
@@ -142,6 +142,9 @@ public sealed class AccountProvisioning_Repository(DBContextModel db) : IAccount
             if (persisted.Occupation != occupation || persisted.AboutMe != bio)
                 throw new InvalidOperationException("Initial profile verification failed.");
         }
+
+        // Store the optional provider picture in the existing avatar table.
+        await GoogleAvatar_Repository.SyncAsync(db, owner, googleAvatarImageUrl, now, ct);
 
         // Same implementation used by the standalone ensure-free endpoint.
         // It must not open a nested transaction and never overwrites history.

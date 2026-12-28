@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Globalization;
 using System.Text.Json;
 
@@ -35,6 +35,8 @@ public sealed class AccountSettings_Repository : IAccountSettings_Repository
             .OrderByDescending(x => x.UprofileId)
             .FirstOrDefaultAsync(ct);
 
+        var googleAvatarImageUrl = await GoogleAvatar_Repository.GetUrlAsync(_db, owner, ct);
+
         var organization = await _db.AskpearlsPortalUserOrganizationLists.AsNoTracking()
             .Where(x => x.OwnerUserTokenId == owner && x.IsActive != false && x.IsVisible != false)
             .OrderByDescending(x => x.UorganizationId)
@@ -66,6 +68,7 @@ public sealed class AccountSettings_Repository : IAccountSettings_Repository
             FirstName = Clean(user.FirstName),
             LastName = Clean(user.LastName),
             Email = Clean(user.EmailAddress ?? user.Email),
+            GoogleAvatarImageUrl = googleAvatarImageUrl,
             JobTitle = profile is not null ? Clean(profile.Occupation)
                 : profileJson is not null ? Clean(profileJson.JobTitle) : Clean(legacy?.JobTitle),
             Bio = profile is not null ? Clean(profile.AboutMe)

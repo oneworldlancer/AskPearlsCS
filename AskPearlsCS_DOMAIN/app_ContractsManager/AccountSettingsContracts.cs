@@ -1,4 +1,4 @@
-﻿namespace AskPearlsCS_DOMAIN.app_ContractsManager;
+namespace AskPearlsCS_DOMAIN.app_ContractsManager;
 
 // Google owns the email; only the selected section is writable.
 public sealed record AccountSettingsUpdateRequest
@@ -18,6 +18,8 @@ public sealed record AccountSettingsDto
     public string FirstName { get; init; } = "0";
     public string LastName { get; init; } = "0";
     public string Email { get; init; } = "0";
+    // Read-only: populated from the verified Google sign-in, never from a PUT.
+    public string? GoogleAvatarImageUrl { get; init; }
     public string JobTitle { get; init; } = "0";
     public string Bio { get; init; } = "0";
     public string CompanyName { get; init; } = "0";

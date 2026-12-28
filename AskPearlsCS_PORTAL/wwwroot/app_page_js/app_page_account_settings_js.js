@@ -54,6 +54,7 @@
     let savedSettings = { ...defaults };
     let toastTimer = null;
     let settingsLoaded = false;
+    let googleAvatarImageUrl = null;
 
     // Shared global input-value helper.
     // Uses AppInputValue.clean() when available.
@@ -87,6 +88,8 @@
     }
 
     function setSettings (settings) {
+        if (Object.prototype.hasOwnProperty.call(settings, "googleAvatarImageUrl"))
+            googleAvatarImageUrl = settings.googleAvatarImageUrl;
         Object.entries(fieldIds).forEach(([ key, id ]) => {
             const element = $(id);
             if (!element) return;
@@ -124,8 +127,12 @@
 
         if (sidebarName) sidebarName.textContent = fullName;
         if (sidebarJobTitle) sidebarJobTitle.textContent = jobTitle || "AskPearls Member";
-        if (avatar) avatar.textContent = initials;
-        if (largeAvatar) largeAvatar.textContent = initials;
+        for (const node of [avatar, largeAvatar]) {
+            if (!node) continue;
+            if (window.AskPearlsUserAvatar?.renderAvatar)
+                window.AskPearlsUserAvatar.renderAvatar(node, googleAvatarImageUrl, initials);
+            else node.textContent = initials;
+        }
     }
 
     // ============================================================
@@ -753,7 +760,8 @@
                     );
                 }
                 keys.forEach(k => { savedSettings[ k ] = verified.settings[ k ]; });
-                setSettings({ ...currentSettings(), ...pickKeys(verified.settings, keys) });
+                setSettings({ ...currentSettings(), ...pickKeys(verified.settings, keys),
+                    googleAvatarImageUrl: verified.settings.googleAvatarImageUrl });
                 if (payload.saveSection === "profile") window.AskPearlsUserAvatar?.setProfile(verified.settings);
             }
             updateDirtyState();

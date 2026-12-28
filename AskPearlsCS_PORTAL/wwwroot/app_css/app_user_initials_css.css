@@ -29,3 +29,33 @@
     border-radius: 12px;
     font-size: 16px;
 }
+
+/* Retain the same sizes, rounded corners and initials fallback. */
+.account-settings-page .as-avatar {
+    overflow: hidden;
+}
+.user-dropdown .ap-user-initials > .ap-avatar-photo,
+.account-settings-page .as-avatar > .ap-avatar-photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    object-fit: cover;
+    border-radius: inherit;
+}
+.ap-avatar-photo[hidden] {
+    display: none !important;
+}
+
+
+
+/* Google profile avatar — Light & Dark themes */
+.user-dropdown .ap-user-initials > .ap-avatar-photo,
+.account-settings-page .as-avatar > .ap-avatar-photo {
+    background: #ffffff !important;
+    filter: none !important;
+    object-fit: contain;
+    box-sizing: border-box;
+    padding: 2px;
+}
