@@ -896,3 +896,13 @@ a .btn, a:link .btn, a:visited .btn, a:hover .btn {
 .btn-success, .btn-outline-success {
     text-decoration: none !important;
 }
+
+/* Shared popup field typography: match Questions & Answers across the portal.
+   Keep labels, headings, buttons, and switches styled independently. */
+:is([role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog, .modal, .modal-content, .popup, .popup-content,
+    [class$="-modal"], [class*="-modal "], [class$="-dialog"], [class*="-dialog "],
+    #qnaModalBackdrop, #riModalBackdrop, .dr-modal-overlay)
+:is(input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]), textarea, select, option, [contenteditable="true"]) {
+    font-weight: 400 !important;
+}
+

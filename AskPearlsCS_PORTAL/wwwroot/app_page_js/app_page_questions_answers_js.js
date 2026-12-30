@@ -17,6 +17,8 @@
     let questionsLoaded = false;
     let draftQuestionsRouteAvailable = false;
     let widgets = [];
+    let savingQuestion = false;
+    let loadSequence = 0;
 
     const apiBase = (
         root.dataset.apiBase || "/Widget/Api"
@@ -49,7 +51,7 @@
             }
         }
 
-        if (!response.ok) {
+        if (!response.ok || data.success === false) {
             throw new Error(
                 data.message ||
                 "API request failed (HTTP " + response.status + ")."
@@ -109,10 +111,8 @@
     // =====================================================
 
     function setEditorEnabled (enabled) {
+        enabled = enabled && !savingQuestion;
         $("addQuestionButton").disabled = !enabled;
-
-        $("saveDraftButton").disabled =
-            !enabled || !draftQuestionsRouteAvailable;
 
         $("previewButton").disabled = !enabled;
 
@@ -233,6 +233,8 @@
     // =====================================================
 
     async function loadQuestionsForWidget () {
+        if (savingQuestion) return;
+        const sequence = ++loadSequence;
         const widget = currentWidget();
 
         if (!widget) {
@@ -255,6 +257,10 @@
         $("questionOverview").innerHTML =
             '<p class="empty-state">Loading question details…</p>';
 
+        $("qnaWidgetName").textContent = widget.name;
+        $("qnaWidgetSummary").textContent = "Loading saved questions…";
+        $("draftStatus").textContent = "Loading questions…";
+        showApiMessage("Loading saved questions…");
         updateSelectedWidgetVersion(widget);
 
         try {
@@ -274,6 +280,7 @@
                     )
                 );
 
+                if (sequence !== loadSequence) return;
                 draftQuestionsRouteAvailable = true;
 
             } catch (draftError) {
@@ -295,14 +302,8 @@
                 usedPublishedFallback = true;
             }
 
-            // Preserve the original version endpoint request.
-            const versionResult = await fetch(
-                path + "/version",
-                { headers: apiHeaders() }
-            ).then(readApiResponse).catch(() => ({}));
-
             if (
-                currentWidget()?.publicKey !== widget.publicKey
+                sequence !== loadSequence || currentWidget()?.publicKey !== widget.publicKey
             ) {
                 return;
             }
@@ -317,6 +318,7 @@
 
             questionsLoaded = true;
             nextId = questions.length + 1;
+            while (questions.some(question => question.id === String(nextId))) nextId++;
 
             selectedId = questions.length
                 ? questions[ 0 ].id
@@ -360,10 +362,8 @@
                     "draft-questions route is not available yet, " +
                     "so draft-only changes cannot load or save."
                     : questions.length
-                        ? "Questions loaded from the selected widget. " +
-                        "Add or edit questions, then save the draft to the API."
-                        : "No questions exist yet. Add your first " +
-                        "question and save the draft.",
+                        ? "Questions loaded from the saved draft. Changes are saved when you submit the question popup."
+                        : "No questions exist yet. Add your first question to save it to the draft.",
                 usedPublishedFallback
             );
 
@@ -376,7 +376,7 @@
 
         } catch (error) {
             if (
-                currentWidget()?.publicKey !== widget.publicKey
+                sequence !== loadSequence || currentWidget()?.publicKey !== widget.publicKey
             ) {
                 return;
             }
@@ -556,21 +556,6 @@
         ) || null;
     }
 
-    function markDirty () {
-        $("draftStatus").textContent = "Unsaved draft";
-
-        const count = questions.length;
-
-        showApiMessage(
-            count + (count === 1 ? " question" : " questions") +
-            " in the draft. Click Save Draft to save your changes."
-        );
-
-        $("qnaWidgetSummary").textContent =
-            "Questions contain unsaved changes. " +
-            "The live published version is unchanged.";
-    }
-
     // =====================================================
     // RENDER QUESTION LIST
     // =====================================================
@@ -612,7 +597,7 @@
         $("editQuestionButton").disabled =
             !question ||
             !currentWidget() ||
-            !questionsLoaded;
+            !questionsLoaded || savingQuestion || !draftQuestionsRouteAvailable;
 
         if (!question) {
             $("questionOverview").innerHTML =
@@ -820,6 +805,7 @@
     // =====================================================
 
     function openModal (question = null) {
+        if (savingQuestion || !questionsLoaded || !draftQuestionsRouteAvailable) return;
         previousFocus = document.activeElement;
 
         editingId = question
@@ -874,6 +860,7 @@
     }
 
     function closeModal () {
+        if (savingQuestion) return;
         backdrop.hidden = true;
 
         backdrop.setAttribute(
@@ -894,12 +881,18 @@
     }
 
     // =====================================================
-    // SAVE QUESTION LOCALLY
+    // SAVE QUESTION TO CURRENT DRAFT
     // =====================================================
 
-    function saveQuestion (event) {
+    async function saveQuestion (event) {
         event.preventDefault();
+        if (savingQuestion) return;
         clearError();
+        const widget = currentWidget();
+        if (!widget || !questionsLoaded || !draftQuestionsRouteAvailable) {
+            showError("The saved questions are not available. Reload the widget before saving.");
+            return;
+        }
 
         const text = $("qnaInputText").value.trim();
         const key = $("qnaInputKey").value.trim();
@@ -974,46 +967,84 @@
             return;
         }
 
-        if (editingId !== null) {
-            const index = questions.findIndex(
-                question => question.id === editingId
-            );
-
-            if (index !== -1) {
-                questions[ index ] = {
-                    id: editingId,
-                    text,
-                    key,
-                    helper,
-                    required,
-                    options
-                };
-
-                selectedId = editingId;
+        // Stage changes without replacing the last confirmed draft.
+        const wasEditing = editingId !== null;
+        let id = editingId;
+        let candidate;
+        if (wasEditing) {
+            if (!questions.some(question => question.id === id)) {
+                showError("This question no longer exists. Reload the widget.");
+                return;
             }
-
+            candidate = questions.map(question => question.id === id
+                ? { id, text, key, helper, required, options }
+                : question);
         } else {
-            const question = {
-                id: String(nextId++),
-                text,
-                key,
-                helper,
-                required,
-                options
-            };
-
-            questions.push(question);
-            selectedId = question.id;
+            while (questions.some(question => question.id === String(nextId))) nextId++;
+            id = String(nextId);
+            candidate = [...questions, { id, text, key, helper, required, options }];
         }
 
-        closeModal();
-        render();
-        markDirty();
+        savingQuestion = true;
+        const button = $("qnaSaveQuestionButton");
+        const oldButtonText = button.textContent;
+        const controls = [...form.querySelectorAll("input, textarea, select, button"), $("qnaModalClose")];
+        const controlStates = controls.map(control => [control, control.disabled]);
+        controls.forEach(control => { control.disabled = true; });
+        $("qnaWidgetSelect").disabled = true;
+        setEditorEnabled(false);
+        button.textContent = "Saving…";
+        $("draftStatus").textContent = "Saving question…";
 
-        showToast(
-            "Question added to the draft. " +
-            "Save Draft to send it to the API."
-        );
+        try {
+            const response = await fetch(
+                apiBase + "/widgets/" + encodeURIComponent(widget.publicKey) + "/draft/questions",
+                {
+                    method: "PUT",
+                    headers: {
+                        ...apiHeaders(),
+                        "Content-Type": "application/json",
+                        "RequestVerificationToken": antiforgeryToken()
+                    },
+                    body: JSON.stringify({
+                        questions: candidate.map(question => ({
+                            text: question.text,
+                            key: question.key,
+                            helper: question.helper,
+                            required: Boolean(question.required),
+                            options: question.options
+                        }))
+                    })
+                }
+            );
+            const result = await readApiResponse(response);
+            // Only show the new question in the list after the API confirms the save.
+            questions = candidate;
+            selectedId = id;
+            if (!wasEditing) nextId++;
+            widget.hasDraft = true;
+            if (result.versionNumber != null) widget.draftVersionNumber = String(result.versionNumber);
+            updateSelectedWidgetVersion(widget);
+            $("qnaWidgetName").textContent = widget.name;
+            $("qnaWidgetSummary").textContent = "Questions saved to the draft. The live published version is unchanged.";
+            $("draftStatus").textContent = "Saved draft";
+            render();
+            showApiMessage("Question saved to the current draft. The live published version is unchanged.");
+            showToast(wasEditing ? "Question updated." : "Question saved.");
+            savingQuestion = false;
+            closeModal();
+        } catch (error) {
+            $("draftStatus").textContent = "Question save failed";
+            const message = error.message || "Could not save the question.";
+            showError(message);
+            showApiMessage(message, true);
+        } finally {
+            savingQuestion = false;
+            controlStates.forEach(([control, disabled]) => { control.disabled = disabled; });
+            button.textContent = oldButtonText;
+            $("qnaWidgetSelect").disabled = !widgets.length;
+            setEditorEnabled(Boolean(currentWidget()) && questionsLoaded && draftQuestionsRouteAvailable);
+        }
     }
 
     // =====================================================
@@ -1105,124 +1136,6 @@
     );
 
     // =====================================================
-    // SAVE DRAFT TO API
-    // =====================================================
-
-    $("saveDraftButton").addEventListener(
-        "click",
-        async () => {
-            const widget = currentWidget();
-
-            if (!widget) return;
-
-            if (
-                !questionsLoaded ||
-                !draftQuestionsRouteAvailable
-            ) {
-                const errorMessage = !questionsLoaded
-                    ? "Questions have not loaded, so the draft " +
-                    "was not saved. Reload the questions after " +
-                    "the API issue is fixed."
-                    : "The API draft-questions route is unavailable. " +
-                    "The published questions are shown, but saving " +
-                    "a draft is disabled until the API is updated.";
-
-                showApiMessage(errorMessage, true);
-                showToast("Question draft was not saved.");
-                return;
-            }
-
-            const button = $("saveDraftButton");
-            button.disabled = true;
-
-            $("draftStatus").textContent =
-                "Saving draft…";
-
-            try {
-                const response = await fetch(
-                    apiBase +
-                    "/widgets/" +
-                    encodeURIComponent(widget.publicKey) +
-                    "/draft/questions",
-                    {
-                        method: "PUT",
-
-                        headers: {
-                            ...apiHeaders(),
-                            "Content-Type": "application/json",
-                            "RequestVerificationToken":
-                                antiforgeryToken()
-                        },
-
-                        body: JSON.stringify({
-                            questions: questions.map(
-                                question => ({
-                                    text: question.text,
-                                    key: question.key,
-                                    helper: question.helper,
-                                    required: Boolean(
-                                        question.required
-                                    ),
-                                    options: question.options
-                                })
-                            )
-                        })
-                    }
-                );
-
-                const result = await readApiResponse(
-                    response
-                );
-
-                $("draftStatus").textContent =
-                    "Saved draft";
-
-                widget.hasDraft = true;
-
-                // Update the draft version only.
-                // Keep the published version unchanged.
-                if (result.versionNumber != null) {
-                    widget.draftVersionNumber =
-                        String(result.versionNumber);
-                }
-
-                updateSelectedWidgetVersion(widget);
-
-                showApiMessage(
-                    "Question draft saved to the API. " +
-                    "Published questions are unchanged " +
-                    "until you publish the draft."
-                );
-
-                showToast("Question draft saved.");
-
-                await loadQuestionsForWidget();
-
-            } catch (error) {
-                $("draftStatus").textContent =
-                    "Draft save failed";
-
-                showApiMessage(
-                    error.message ||
-                    "Could not save the question draft.",
-                    true
-                );
-
-                showToast(
-                    "Could not save question draft."
-                );
-
-            } finally {
-                setEditorEnabled(
-                    Boolean(currentWidget()) &&
-                    questionsLoaded &&
-                    draftQuestionsRouteAvailable
-                );
-            }
-        }
-    );
-
-    // =====================================================
     // PREVIEW BUTTON
     // =====================================================
 
@@ -1246,5 +1159,6 @@
     loadWidgets();
 
 })();
+
 
 
