@@ -88,7 +88,12 @@
     function syncHexInputs () {
         for (const [ picker, hex ] of [ [ 'dcPrimaryColor', 'dcPrimaryHex' ], [ 'dcBackgroundColor', 'dcBackgroundHex' ], [ 'dcTextColor', 'dcTextHex' ] ]) el(hex).value = el(picker).value.toUpperCase();
     }
-    function dirty () { return JSON.stringify(readSettings()) !== JSON.stringify(savedSettings); }
+    function dirty () { return !!selectedKey && JSON.stringify(readSettings()) !== JSON.stringify(savedSettings); }
+    function showWorkspace (show) {
+        // Use display explicitly because the workspace uses a grid layout.
+        el('dcWorkspace').style.display = show ? '' : 'none';
+        if (bottomActions) bottomActions.style.display = show ? 'flex' : 'none';
+    }
     function updateDirty () {
         const changed = dirty();
         el('dcDraftIndicator').textContent = changed ? '● Unsaved changes' : '✓ No unsaved changes';
@@ -200,10 +205,11 @@
             }
             select.disabled = false;
             const preferred = new URLSearchParams(location.search).get('publicKey') || root.dataset.widgetPublicKey || '';
-            if (preferred && widgets.some(w => widgetKey(w) === preferred)) select.value = preferred;
-            else if (widgets.length === 1) select.value = widgetKey(widgets[ 0 ]);
+            // Sidebar navigation must never choose the only widget automatically.
+            // Explicit widget links and notification selection remain supported.
+            select.value = preferred && widgets.some(w => widgetKey(w) === preferred) ? preferred : '';
             if (select.value) await selectWidget(select.value);
-            else { el('dcWidgetMessage').textContent = widgets.length ? 'Select a widget to load its design.' : 'No widgets found. Create a widget first.'; updateDirty(); }
+            else { showWorkspace(false); el('dcWidgetMessage').textContent = widgets.length ? 'Select a widget to load its design.' : 'No widgets found. Create a widget first.'; updateDirty(); }
         } catch (err) {
             select.replaceChildren(new Option('Unable to load widgets', ''));
             el('dcWidgetMessage').textContent = 'Could not retrieve widgets.';
@@ -213,6 +219,7 @@
     async function selectWidget (key) {
         const seq = ++requestId; selectedKey = key; loadedRaw = {}; notice('');
         el('dcWidgetVersion').textContent = '—';
+        showWorkspace(false);
         if (!key) { loadedRaw = {}; el('dcWidgetMessage').textContent = 'Choose a widget to customize.'; applySettings(defaults); savedSettings = readSettings(); updateDirty(); return; }
         setBusy(true);
         try {
@@ -224,11 +231,14 @@
             AskPearlsWidgetVersion.update("dcWidgetVersion", w);
 
             el('dcWidgetMessage').textContent = (w?.name || 'Widget') + ' · ' + (data.status === 'draft' ? 'Draft loaded' : 'Published/default design loaded');
+            showWorkspace(true);
             updateDirty();
         } catch (err) {
             if (seq !== requestId) return;
             applySettings(defaults); savedSettings = readSettings();
-            el('dcWidgetMessage').textContent = 'Could not load design configuration.';
+            selectedKey = '';
+            el('dcWidgetSelect').value = '';
+            el('dcWidgetMessage').textContent = 'Could not load design configuration. Select the widget to retry.';
             notice(err.message); console.error('Design & Customize: load failed', err);
         } finally { if (seq === requestId) setBusy(false); }
     }
@@ -353,6 +363,7 @@
         savedSettings = readSettings();
         await selectWidget(next);
     });
+    showWorkspace(false);
     applySettings(defaults); savedSettings = readSettings(); updateDirty();
     async function initialize () {
         const ids = ['dcBrandName','dcHeaderTitle','dcBrandIcon','dcLogoUrl','dcRemoveLogo','dcFooterText','dcHideBranding'];
@@ -368,3 +379,4 @@
     }
     initialize();
 })();
+

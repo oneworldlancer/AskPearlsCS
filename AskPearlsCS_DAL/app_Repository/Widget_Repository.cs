@@ -1143,6 +1143,7 @@ public class Widget_Repository : IWidget_Repository
                     helper = q.Description ?? string.Empty,
                     required = true,
                     options = q.Answers.Select(a => a.Text).ToArray(),
+                    optionKeys = q.Answers.Select(a => a.Key).ToArray(),
                     sortOrder = i + 1
                 })
             });
@@ -1174,6 +1175,8 @@ public class Widget_Repository : IWidget_Repository
                 required = ReadRequired(q.WidgetConfigurationJson),
                 options = answers.Where(a => a.WidgetQuestionTokenId == q.WidgetQuestionTokenId)
                                  .Select(a => a.WidgetAnswerText ?? a.WidgetAnswerTitle ?? string.Empty).ToArray(),
+                optionKeys = answers.Where(a => a.WidgetQuestionTokenId == q.WidgetQuestionTokenId)
+                                    .Select(a => a.WidgetAnswerKey ?? string.Empty).ToArray(),
                 sortOrder = q.WidgetQuestionSortOrder ?? i + 1
             })
         });
@@ -1865,3 +1868,4 @@ public class Widget_Repository : IWidget_Repository
 
 
 }
+

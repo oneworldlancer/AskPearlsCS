@@ -103,3 +103,35 @@
         margin-inline-start: 0;
     }
 }
+
+
+/* Readiness feedback: neutral while checking, red for blocked/failed,
+   green only for successful checks (or a published widget with no draft).
+   Keep the text and list markers readable in either portal theme. */
+.ap-page.publish-embed-page {
+    --pe-readiness-danger: #b42336;
+    --pe-readiness-success: #08783f;
+    --pe-readiness-neutral: var(--ap-muted, var(--bs-secondary-color, #64748b));
+}
+:is(html, body):is([data-theme="dark"], [data-bs-theme="dark"]) .ap-page.publish-embed-page {
+    --pe-readiness-danger: #ff8c96;
+    --pe-readiness-success: #57dca0;
+}
+.ap-page.publish-embed-page > .pe-readiness-panel:is([data-readiness="blocked"], [data-readiness="error"]) {
+    border-color: var(--pe-readiness-danger);
+}
+.ap-page.publish-embed-page > .pe-readiness-panel:is([data-readiness="passed"], [data-readiness="live"]) {
+    border-color: var(--pe-readiness-success);
+}
+.ap-page.publish-embed-page .pe-readiness-panel:is([data-readiness="blocked"], [data-readiness="error"]) :is(.pe-publish-reason, .pe-readiness-errors, .pe-readiness-errors li),
+.ap-page.publish-embed-page :is(#peStatusBadge, #peSummaryStatus, #peStatusDescription):is([data-status="blocked"], [data-status="error"]) {
+    color: var(--pe-readiness-danger) !important;
+}
+.ap-page.publish-embed-page .pe-readiness-panel:is([data-readiness="passed"], [data-readiness="live"]) .pe-publish-reason,
+.ap-page.publish-embed-page :is(#peStatusBadge, #peSummaryStatus, #peStatusDescription):is([data-status="passed"], [data-status="live"]) {
+    color: var(--pe-readiness-success) !important;
+}
+.ap-page.publish-embed-page .pe-readiness-panel:is([data-readiness="idle"], [data-readiness="pending"]) .pe-publish-reason,
+.ap-page.publish-embed-page :is(#peStatusBadge, #peSummaryStatus, #peStatusDescription):is([data-status="idle"], [data-status="pending"]) {
+    color: var(--pe-readiness-neutral) !important;
+}

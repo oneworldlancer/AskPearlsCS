@@ -34,8 +34,14 @@
     readinessRow.append(content, retry);
     let sequence = 0, eligible = false, checkedKey = '', timer, controller;
     const canCheck = () => !!select.value && root.dataset.peSelectedKey === select.value && root.dataset.peHasDraft === 'true' && root.dataset.peBusy === 'false';
-    function show(message, allowed, errors = []) {
+    function show(message, status, errors = []) {
+        const allowed = status === 'passed';
         eligible = allowed;
+        // Use explicit readiness states, not eligible=false (which also
+        // describes loading and the no-selection state).
+        readinessRow.dataset.readiness = status;
+        root.dataset.peReadiness = status;
+        root.dataset.peReadinessKey = select.value;
         reason.textContent = message;
         reason.dataset.eligible = String(allowed);
         list.replaceChildren();
@@ -49,6 +55,7 @@
         button.setAttribute('aria-disabled', String(!allowed));
         button.title = message;
         retry.disabled = !canCheck();
+        root.dispatchEvent(new Event('pe-readiness-change'));
     }
     function cancel() {
         ++sequence;
@@ -58,14 +65,22 @@
     }
     function idle() {
         const busy = root.dataset.peBusy === 'true';
-        show(busy ? 'Updating widget status…' : !select.value ? 'Select a widget to check publishing readiness.' : root.dataset.peHasLive === 'true' ? 'Your widget is live. No pending draft changes.' : 'Save a draft before publishing.', false);
+        if (!select.value) {
+            show('Select a widget to check publishing readiness.', 'idle');
+        } else if (busy || root.dataset.peSelectedKey !== select.value) {
+            show('Updating widget status…', 'pending');
+        } else if (root.dataset.peHasLive === 'true') {
+            show('Your widget is live. No pending draft changes.', 'live');
+        } else {
+            show('Save a draft before publishing.', 'blocked');
+        }
     }
     async function refresh() {
         cancel();
         if (!root.isConnected) return;
         if (!canCheck()) { idle(); return; }
         const key = select.value, id = sequence;
-        show('Checking publishing requirements…', false);
+        show('Checking publishing requirements…', 'pending');
         retry.disabled = true;
         controller = new AbortController();
         try {
@@ -75,21 +90,23 @@
             const data = await response.json();
             if (id !== sequence || select.value !== key || !root.isConnected || !canCheck()) return;
             checkedKey = key;
-            if (response.ok && data.success === true && data.ready === true) {
-                show('All server publishing checks passed. Draft version ' + String(data.versionNumber ?? '') + ' is ready.', true);
+            const errors = Array.isArray(data.errors) ? data.errors : [];
+            if (response.ok && data.success === true && data.ready === true && !errors.length) {
+                show('All server publishing checks passed. Draft version ' + String(data.versionNumber ?? '') + ' is ready.', 'passed');
+            } else if (errors.length || (response.ok && data.success === true && data.ready === false)) {
+                show(errors.length ? 'Complete the following publishing requirements:' : (data.message || 'Publishing requirements are incomplete.'), 'blocked', errors);
             } else {
-                const errors = Array.isArray(data.errors) ? data.errors : [];
-                show(errors.length ? 'Complete the following publishing requirements:' : (data.message || 'Unable to verify publishing readiness.'), false, errors);
+                show(data.message || 'Unable to verify publishing readiness. Please retry.', 'error');
             }
         } catch (error) {
-            if (id === sequence && error.name !== 'AbortError' && root.isConnected && canCheck()) show('Unable to check publishing readiness. Please retry.', false);
+            if (id === sequence && error.name !== 'AbortError' && root.isConnected && canCheck()) show('Unable to check publishing readiness. Please retry.', 'error');
         }
     }
     function invalidate() {
         cancel();
         if (!root.isConnected) return;
         if (!canCheck()) { idle(); return; }
-        show('Publishing requirements changed. Checking again…', false);
+        show('Publishing requirements changed. Checking again…', 'pending');
         timer = setTimeout(refresh, 200);
     }
     select.addEventListener('change', invalidate);
@@ -107,3 +124,4 @@
     }, true);
     invalidate();
 })();
+

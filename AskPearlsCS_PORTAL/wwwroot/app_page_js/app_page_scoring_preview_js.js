@@ -12,7 +12,7 @@
     root.dataset.initialized = "true";
 
     console.info(
-        "[AskPearls Scoring] priority-preview-v4 loaded"
+        "[AskPearls Scoring] priority-preview-v5 loaded"
     );
 
     const $ = id => root.querySelector("#" + id);
@@ -41,6 +41,7 @@
 
     let matrix = new Map();
     let allowed = new Set();
+    let invalidConditions = [];
     let answers = new Map();
 
     let snapshot = null;
@@ -149,7 +150,7 @@
     // =====================================================
 
     function alert (msg, type = "info") {
-        $("spPageAlert").className = "alert alert-" + type;
+        $("spPageAlert").className = msg ? "alert alert-" + type : "alert d-none";
         $("spPageAlert").textContent = msg;
     }
 
@@ -206,7 +207,8 @@
 
     function valid () {
 
-        return qs.length > 0 &&
+        return invalidConditions.length === 0 &&
+            qs.length > 0 &&
             rs.length > 0 &&
             qs.every(q =>
                 q.answers.every(a =>
@@ -255,10 +257,13 @@
         $("spAllocationTotal").textContent =
             `${ Number.isFinite(total) ? total : "—" } / 50`;
 
+        const hasMatchingRule = q && rs.some(r => eligible(q.id, a, r.id));
         $("spAllocationStatus").textContent =
-            total === 50
-                ? "Valid total"
-                : "Allocate exactly 50 points";
+            !hasMatchingRule
+                ? "Add an active decision rule for this answer"
+                : total === 50
+                    ? "Valid total"
+                    : "Allocate exactly 50 points";
 
         const bar = $("spAllocationBar");
 
@@ -309,9 +314,17 @@
 
         $("spSaveStatus").textContent = busy
             ? "Saving…"
-            : dirty
-                ? "Unsaved changes"
-                : "Saved";
+            : invalidConditions.length || uncoveredAnswers().length
+                ? "Complete decision rules before saving"
+                : dirty
+                    ? "Unsaved changes"
+                    : "Saved";
+    }
+
+    function uncoveredAnswers () {
+        return qs.flatMap(q => q.answers
+            .filter(a => !rs.some(r => eligible(q.id, a.id, r.id)))
+            .map(a => ({ question: q.text, answer: a.text })));
     }
 
     // =====================================================
@@ -629,9 +642,19 @@
         snapshot = null;
 
         $("spWorkspace").hidden = true;
+        $("spWidgetVersion").textContent = "—";
+        $("spWidgetMessage").textContent = "";
+        invalidConditions = [];
 
-        if (!key)
+        if (!key) {
+            alert("");
             return;
+        }
+
+        window.AskPearlsWidgetVersion?.update(
+            "spWidgetVersion",
+            widgets.find(w => w.publicKey === next)
+        );
 
         alert("Loading widget scoring…");
 
@@ -676,8 +699,12 @@
                     name: x.name
                 }));
 
+            if (!rs.length) {
+                alert("No active recommendations. Add or activate at least one item in Recommendation Items, then return to Scoring & Preview.", "warning");
+                return;
+            }
+
             if (
-                !rs.length ||
                 rs.some(x => !x.id) ||
                 new Set(rs.map(x => x.id)).size !== rs.length
             ) {
@@ -699,70 +726,58 @@
 
                     text: x.text,
 
-                    answers: (x.options ?? []).map(o => {
-
-                        const text =
-                            typeof o === "string" ? o : o.text;
-
-                        const conditions = rules.flatMap(
-                            rule =>
-                                (rule.conditions ?? [])
-                                    .filter(c =>
-                                        c.questionKey === id &&
-                                        c.answerText === text
-                                    )
-                                    .map(c => ({ c, rule }))
-                        );
-
-                        const keys = [
-                            ...new Set(
-                                conditions.map(
-                                    z => z.c.answerKey
-                                ).filter(Boolean)
-                            )
-                        ];
-
-                        if (keys.length !== 1) {
-                            throw Error(
-                                "Missing or ambiguous rule answer key: " +
-                                text
-                            );
-                        }
-
-                        for (const z of conditions) {
-
-                            if (rs.some(
-                                r => r.id === z.rule.recommendationKey
-                            )) {
-                                allowed.add(
-                                    cell(
-                                        id,
-                                        keys[ 0 ],
-                                        z.rule.recommendationKey
-                                    )
-                                );
-                            }
-                        }
-
-                        return {
-                            id: keys[ 0 ],
-                            text
-                        };
-                    })
+                    // Use the persisted answer keys returned by the draft API.
+                    // The positional fallback supports older API versions
+                    // and matches the keys generated for new questions.
+                    answers: (x.options ?? []).map((o, index) => ({
+                        id: String(x.optionKeys?.[index] ?? `option_${ index + 1 }`),
+                        text: typeof o === "string" ? o : o.text
+                    }))
                 };
             });
 
+            if (!qs.length) {
+                alert("No saved questions. Add questions and answers in Questions & Answers, then return to Scoring & Preview.", "warning");
+                return;
+            }
+
             if (
-                !qs.length ||
                 new Set(qs.map(q => q.id)).size !== qs.length ||
                 qs.some(q =>
                     q.answers.length < 2 ||
+                    q.answers.some(a => !a.id.trim() || !String(a.text ?? "").trim()) ||
                     new Set(
                         q.answers.map(a => a.id)
                     ).size !== q.answers.length
                 )
             ) {
                 throw Error("Invalid question or answer keys.");
+            }
+
+            // Validate each active rule against the current draft. Text is
+            // display metadata, never the identifier; if present but obsolete,
+            // do not attach points to a potentially changed answer.
+            for (const rule of rules) {
+                const rec = rs.find(r => r.id === rule.recommendationKey);
+                if (!rec) continue;
+                const conditions = Array.isArray(rule.conditions) ? rule.conditions : [];
+                if (!conditions.length) {
+                    invalidConditions.push(rule.name || rule.key || rec.name);
+                    continue;
+                }
+                const resolved = conditions.map(c => {
+                    const q = qs.find(q => q.id === c.questionKey);
+                    const a = q?.answers.find(a => a.id === c.answerKey);
+                    if (!a || (c.answerText && String(c.answerText).trim() !== String(a.text).trim())) return null;
+                    return { q, a };
+                });
+                if (resolved.some(x => !x)) {
+                    invalidConditions.push(rule.name || rule.key || rec.name);
+                    continue;
+                }
+                for (const { q, a } of resolved) {
+                    allowed.add(cell(q.id, a.id, rec.id));
+                }
             }
 
             snapshot = s;
@@ -811,6 +826,8 @@
             } else {
 
                 defaults();
+                if (invalidConditions.length || uncoveredAnswers().length)
+                    dirty = false;
             }
 
             answers = new Map(
@@ -839,11 +856,25 @@
             visitor();
             results();
 
-            alert(
-                s.allocations.length
-                    ? "Saved allocations loaded."
-                    : "Suggested allocations — save to persist."
-            );
+            const missing = uncoveredAnswers();
+            if (invalidConditions.length || missing.length) {
+                const details = [];
+                if (invalidConditions.length) {
+                    details.push(invalidConditions.length + " active rule(s) contain outdated or invalid answer references. Review these in Decision Rules: " +
+                        invalidConditions.slice(0, 3).join("; ") + (invalidConditions.length > 3 ? "; …" : "") + ".");
+                }
+                if (missing.length) {
+                    details.push(missing.length + " answer(s) have no active rule linked to an active recommendation. Examples: " +
+                        missing.slice(0, 3).map(x => x.question + " — " + x.answer).join("; ") + (missing.length > 3 ? "; …" : "") + ".");
+                }
+                alert(details.join(" ") + " Complete the rules before saving scoring; each answer must allocate exactly 50 points.", "warning");
+            } else {
+                alert(
+                    s.allocations.length
+                        ? "Saved allocations loaded."
+                        : "Suggested allocations — save to persist."
+                );
+            }
 
         } catch (e) {
 
@@ -1082,4 +1113,5 @@
         .catch(e => alert(e.message, "danger"));
 
 })();
+
 

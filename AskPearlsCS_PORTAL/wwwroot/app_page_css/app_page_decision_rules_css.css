@@ -1721,3 +1721,8 @@ body[data-bs-theme="dark"] .decision-rules-page .dr-rule-summary {
     text-align: center !important;
     vertical-align: middle !important;
 }
+
+/* Decision Rules popup — pagination spacing */
+.decision-rules-page .dr-condition-list + .ap-list-pager-shell {
+    margin-top: 16px;
+}

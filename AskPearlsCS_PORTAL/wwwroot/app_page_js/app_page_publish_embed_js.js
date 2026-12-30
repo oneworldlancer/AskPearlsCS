@@ -51,11 +51,47 @@
     function renderStatus () {
         const w = state.selected, draft = hasDraft(w), live = hasLive(w);
         const badge = $('peStatusBadge'), button = $('pePublishBtn');
+        const busy = state.loading || state.publishing;
+        const currentReadiness = root.dataset.peReadinessKey === keyOf(w) &&
+            $('peWidgetSelect')?.value === keyOf(w) ? root.dataset.peReadiness : '';
+        const status = !w ? 'idle' : busy ? 'pending' :
+            draft ? (['passed', 'blocked', 'error'].includes(currentReadiness) ? currentReadiness : 'pending') :
+            live ? 'live' : 'blocked';
+        let title, description;
+        switch (status) {
+            case 'passed':
+                title = 'Ready to publish';
+                description = live ? 'All publishing checks passed. The current published version remains live.' : 'All publishing checks passed.';
+                break;
+            case 'blocked':
+                title = 'Not ready to publish';
+                description = draft ? 'Complete the missing publishing requirements listed above.' : 'Save a draft before publishing.';
+                break;
+            case 'error':
+                title = 'Readiness check failed';
+                description = 'Unable to verify readiness. Check again before publishing.';
+                break;
+            case 'pending':
+                title = state.publishing ? 'Publishing…' : 'Checking readiness…';
+                description = 'Please wait for the publishing status to be verified.';
+                break;
+            case 'live':
+                title = 'Published';
+                description = 'Published version is live. No pending draft changes.';
+                break;
+            default:
+                title = 'No widget selected';
+                description = 'Select a widget to view its publishing status.';
+        }
         if (badge) {
-            badge.classList.toggle('is-published', live && !draft);
-            badge.classList.toggle('is-draft', draft);
-            badge.dataset.status = !w ? 'not-selected' : draft ? 'draft' : live ? 'published' : 'not-published';
-            badge.innerHTML = !w ? '<i class="bi bi-circle-fill"></i> Select a widget' : draft ? '<i class="bi bi-circle-fill"></i> Draft ready to publish' : live ? '<i class="bi bi-check-circle-fill"></i> Published' : '<i class="bi bi-circle-fill"></i> Not published';
+            const good = status === 'passed' || status === 'live';
+            const bad = status === 'blocked' || status === 'error';
+            badge.classList.toggle('is-published', good);
+            badge.classList.toggle('is-error', bad);
+            badge.classList.toggle('is-draft', draft && status === 'pending');
+            badge.dataset.status = status;
+            const icon = good ? 'bi-check-circle-fill' : bad ? 'bi-exclamation-circle-fill' : 'bi-circle-fill';
+            badge.innerHTML = '<i class="bi ' + icon + '"></i> ' + (status === 'idle' ? 'Select a widget' : title);
         }
 
         AskPearlsWidgetVersion.update("peVersion", w);
@@ -64,9 +100,12 @@
             if (root.dataset[name] !== value) root.dataset[name] = value;
         }
 
-        text('peSummaryStatus', !w ? 'No widget selected' : draft ? 'Draft ready' : live ? 'Published' : 'Not published');
-        text('peStatusDescription', !w ? 'Select a widget to view its publishing status.' : draft ? (live ? 'Saved draft is ready; the current published version remains live.' : 'Saved draft is ready to publish.') : live ? 'Published version is live.' : 'Save a design draft before publishing.');
-        if (button) { button.disabled = !draft || state.publishing || state.loading; button.innerHTML = state.publishing ? '<i class="bi bi-arrow-repeat"></i> Publishing…' : '<i class="bi bi-rocket-takeoff"></i> Publish Widget'; }
+        text('peSummaryStatus', title);
+        text('peStatusDescription', description);
+        for (const id of ['peSummaryStatus', 'peStatusDescription']) {
+            if ($(id)) $(id).dataset.status = status;
+        }
+        if (button) { button.disabled = status !== 'passed' || !draft || busy; button.innerHTML = state.publishing ? '<i class="bi bi-arrow-repeat"></i> Publishing…' : '<i class="bi bi-rocket-takeoff"></i> Publish Widget'; }
         if ($('peCopyCode')) $('peCopyCode').disabled = !w || !live;
     }
     function embedCode () {
@@ -373,6 +412,7 @@
         state.domains = []; state.availableDomains = []; state.quota = null; text('peDomainError', '');
         dnsPanels.clear(); renderDomains(); renderStatus(); renderCode(); loadDomains(); checkboxes.forEach(x => x.checked = false); updateChecklist();
     });
+    root.addEventListener('pe-readiness-change', renderStatus);
     $('pePublishBtn')?.addEventListener('click', publish);
     $('peCopyCode')?.addEventListener('click', copy);
     $('peNewWidgetBtn')?.addEventListener('click', () => { window.location.href = widgetBuilderUrl; });
@@ -401,4 +441,5 @@
     console.info('[AskPearls Publish] Initializing widget list:', endpoint);
     loadWidgets();
 })();
+
 

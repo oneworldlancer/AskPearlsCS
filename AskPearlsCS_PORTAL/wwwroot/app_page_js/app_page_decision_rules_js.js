@@ -324,7 +324,7 @@
                 question.Options ??
                 []
             ).map((answer, index) => ({
-                value: `option_${ index + 1 }`,
+                value: (question.optionKeys ?? question.OptionKeys)?.[index] ?? `option_${ index + 1 }`,
                 text: String(answer)
             }))
         }));
@@ -2192,4 +2192,5 @@
     loadRulesPage();
 
 })();
+
 
