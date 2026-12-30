@@ -558,6 +558,17 @@
 
     function markDirty () {
         $("draftStatus").textContent = "Unsaved draft";
+
+        const count = questions.length;
+
+        showApiMessage(
+            count + (count === 1 ? " question" : " questions") +
+            " in the draft. Click Save Draft to save your changes."
+        );
+
+        $("qnaWidgetSummary").textContent =
+            "Questions contain unsaved changes. " +
+            "The live published version is unchanged.";
     }
 
     // =====================================================
@@ -1235,4 +1246,5 @@
     loadWidgets();
 
 })();
+
 

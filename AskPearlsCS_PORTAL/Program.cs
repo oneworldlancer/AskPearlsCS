@@ -108,10 +108,63 @@ builder.Services
         {
             context.HandleResponse();
             var reference = Guid.NewGuid().ToString("N");
+            // Classify provider failures without logging raw exception messages,
+            // OAuth response bodies, authorization codes, cookies or tokens.
+            var failureReason = "Unknown";
+
+            for (var error = context.Failure;
+                 error is not null;
+                 error = error.InnerException)
+            {
+                var message = error.Message.ToLowerInvariant();
+
+                failureReason = message switch
+                {
+                    var m when m.Contains("invalid_client")
+                        => "InvalidClient",
+                    var m when m.Contains("invalid_grant")
+                        => "InvalidGrant",
+                    var m when m.Contains("redirect_uri_mismatch")
+                        => "RedirectUriMismatch",
+                    var m when m.Contains("unauthorized_client")
+                        => "UnauthorizedClient",
+                    var m when m.Contains("invalid_request")
+                        => "InvalidRequest",
+                    var m when m.Contains("correlation")
+                        => "CorrelationFailure",
+                    var m when m.Contains("oauth state") ||
+                               m.Contains("unprotect")
+                        => "StateOrDataProtectionFailure",
+                    var m when m.Contains("code was not found") ||
+                               m.Contains("authorization code is missing")
+                        => "MissingAuthorizationCode",
+                    var m when m.Contains("token endpoint")
+                        => "TokenEndpointFailure",
+                    var m when m.Contains("user information") ||
+                               m.Contains("userinfo")
+                        => "UserInfoEndpointFailure",
+                    _ when error is System.Security.Authentication.AuthenticationException
+                        => "TlsAuthenticationFailure",
+                    _ when error is System.Net.Http.HttpRequestException
+                        => "HttpRequestFailure",
+                    _ when error is System.OperationCanceledException
+                        => "RequestCancelledOrTimedOut",
+                    _ => "Unknown"
+                };
+
+                if (failureReason != "Unknown")
+                    break;
+            }
+
             context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
                 .CreateLogger("AskPearls.GoogleSignIn")
-                .LogWarning("Google remote sign-in failed. Reference: {Reference}; trace: {TraceId}",
-                    reference, context.HttpContext.TraceIdentifier);
+                .LogWarning(
+                    "Google remote sign-in failed. Reason: {Reason}; " +
+                    "ExceptionType: {ExceptionType}; Reference: {Reference}; Trace: {TraceId}",
+                    failureReason,
+                    context.Failure?.GetType().Name ?? "None",
+                    reference,
+                    context.HttpContext.TraceIdentifier);
             context.Response.Headers["Cache-Control"] = "no-store";
             context.Response.Headers["Referrer-Policy"] = "no-referrer";
             context.Response.Redirect(context.Request.PathBase
