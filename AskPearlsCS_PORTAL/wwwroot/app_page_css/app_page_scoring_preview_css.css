@@ -1019,3 +1019,21 @@ html[data-theme="dark"] .sp-page #spBreakdownHead > tr > :first-child {
         position: static;
     }
 }
+
+
+/* ==========================================================
+   SCORING & PREVIEW
+   Full Row Hover — Including Sticky First Column
+   ========================================================== */
+
+/* Light theme */
+.sp-page #spBreakdown > tr:hover > td {
+    background-color: var(--table-hover-bg, #f2fbf5) !important;
+    box-shadow: none !important;
+}
+
+/* Dark theme */
+html[data-theme="dark"] .sp-page #spBreakdown > tr:hover > td {
+    background-color: var(--table-hover-bg, #173028) !important;
+    box-shadow: none !important;
+}
