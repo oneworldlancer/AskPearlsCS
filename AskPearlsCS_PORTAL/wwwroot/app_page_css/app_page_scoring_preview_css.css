@@ -932,3 +932,90 @@ html[data-theme="dark"] .sp-page .sp-table #spBreakdownFooter > tr > * {
 .sp-page #spVisitorAnswers + .ap-list-pager-shell {
     margin-top: 16px;
 }
+
+
+
+/* ==========================================================
+   SCORING & PREVIEW
+   Responsive Score Breakdown Table
+   ========================================================== */
+
+.sp-page .sp-panel:has(#spBreakdown) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* Responsive scrolling container */
+.sp-page .table-responsive:has(#spBreakdown) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto !important;
+    overscroll-behavior-x: contain;
+    scrollbar-width: auto;
+    scrollbar-color: #0da88b var(--ap-border, #dce8e4);
+}
+
+/* Table layout */
+.sp-page .sp-table:has(#spBreakdown) {
+    width: 100%;
+    table-layout: auto;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+    /* Selected Answer column */
+    .sp-page .sp-table:has(#spBreakdown) tr > :first-child {
+        min-width: 260px;
+        width: 280px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        border-right: 1px solid var(--ap-border, #dce8e4);
+    }
+
+    /* Recommendation columns */
+    .sp-page .sp-table:has(#spBreakdown) tr > :not(:first-child) {
+        min-width: 148px;
+        text-align: center;
+    }
+
+/* Recommendation headings */
+.sp-page #spBreakdownHead > tr > th {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Prevent totals from breaking into multiple lines */
+.sp-page #spBreakdownFooter > tr > td {
+    white-space: nowrap;
+}
+
+/* Light theme */
+.sp-page #spBreakdown > tr > :first-child {
+    background-color: var(--ap-card-bg, var(--bs-body-bg, #fff));
+}
+
+.sp-page #spBreakdownHead > tr > :first-child {
+    background-color: var(--ap-table-header, var(--bs-tertiary-bg, #f7faf9));
+}
+
+/* Dark theme */
+html[data-theme="dark"] .sp-page #spBreakdown > tr > :first-child {
+    background-color: #0e2722;
+}
+
+html[data-theme="dark"] .sp-page #spBreakdownHead > tr > :first-child {
+    background-color: #102c25;
+}
+
+/* Mobile screens */
+@media (max-width: 575.98px) {
+    .sp-page .sp-table:has(#spBreakdown) tr > :first-child {
+        min-width: 190px;
+        width: 210px;
+        position: static;
+    }
+}
