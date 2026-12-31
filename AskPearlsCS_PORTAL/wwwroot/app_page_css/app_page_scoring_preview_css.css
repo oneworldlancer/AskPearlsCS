@@ -927,3 +927,8 @@ html[data-theme="dark"] .sp-page .sp-table #spBreakdownFooter > tr > * {
     background-color: var(--bs-table-bg);
 }
 
+/* Scoring & Preview — pagination spacing */
+.sp-page #spAllocationEditor + .ap-list-pager-shell,
+.sp-page #spVisitorAnswers + .ap-list-pager-shell {
+    margin-top: 16px;
+}
