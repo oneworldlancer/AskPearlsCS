@@ -5,6 +5,13 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Configuration;
+
+using System.Net;
+
+
 
 namespace AskPearlsCS_API.Controllers;
 
@@ -16,7 +23,11 @@ public sealed class WidgetRuntimeDomainAttribute : TypeFilterAttribute
     public WidgetRuntimeDomainAttribute() : base(typeof(WidgetRuntimeDomainFilter)) { }
 }
 
-public sealed class WidgetRuntimeDomainFilter(IWidgetDomain_Service domains) : IAsyncActionFilter
+public sealed class WidgetRuntimeDomainFilter(
+    IWidgetDomain_Service domains,
+    IWebHostEnvironment environment,
+    IConfiguration configuration)
+    : IAsyncActionFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -58,6 +69,26 @@ public sealed class WidgetRuntimeDomainFilter(IWidgetDomain_Service domains) : I
                 await next();
                 return;
             }
+        }
+
+
+        if (environment.IsDevelopment() &&
+    configuration.GetValue<bool>("LocalWidgetQA:Enabled") &&
+    http.Connection.RemoteIpAddress is { } remoteIp &&
+    IPAddress.IsLoopback(remoteIp) &&
+    origins.Count == 1 &&
+    TryGetHost(origins[0], out var qaHost) &&
+    string.Equals(qaHost, "localhost",
+        StringComparison.OrdinalIgnoreCase) &&
+    string.Equals(origins[0],
+        configuration["LocalWidgetQA:Origin"],
+        StringComparison.OrdinalIgnoreCase) &&
+    string.Equals(key,
+        configuration["LocalWidgetQA:PublicKey"],
+        StringComparison.Ordinal))
+        {
+            await next();
+            return;
         }
 
         // Reject missing, opaque, multiple and malformed Origin values. Never
