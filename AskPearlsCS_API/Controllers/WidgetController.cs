@@ -139,6 +139,17 @@ public class WidgetController : ControllerBase
         return FromOperation(result);
     }
 
+    [HttpPut("{publicKey}/draft/questions/order")]
+    public async Task<IActionResult> ReorderQuestionDraft(string publicKey, [FromBody] WidgetQuestionsDraftRequest? request)
+    {
+        if (!TryGetAuthenticatedOwner(out var ownerUserTokenId, out var error))
+            return error!;
+
+        if (request is null) return BadRequest(new { success = false, message = "An order request is required." });
+        var result = await _widgetService.SaveQuestionDraftAsync(ownerUserTokenId, publicKey, request with { ReorderOnly = true });
+        return FromOperation(result);
+    }
+
     [HttpGet("{publicKey}/draft/recommendations")]
     public async Task<IActionResult> GetRecommendationDraft(string publicKey)
     {
@@ -337,3 +348,4 @@ public class WidgetController : ControllerBase
 
 
 }
+

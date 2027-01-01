@@ -51,7 +51,8 @@ public sealed record WidgetQuestionDraftRequest(
 
 public sealed record WidgetQuestionsDraftRequest(
     [property: JsonPropertyName("questions")]
-    IReadOnlyList<WidgetQuestionDraftRequest> Questions
+    IReadOnlyList<WidgetQuestionDraftRequest> Questions,
+    [property: JsonPropertyName("reorderOnly")] bool ReorderOnly = false
 );
 
 public sealed record RecommendationDraftItemRequest(

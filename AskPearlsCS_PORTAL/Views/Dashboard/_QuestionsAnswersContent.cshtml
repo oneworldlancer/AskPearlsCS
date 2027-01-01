@@ -56,11 +56,18 @@
             <div class="card-header">
                 <div>
                     <h2>Your questions</h2>
-                    <p class="muted">Select a question to view details or edit it.</p>
+                    <p class="muted">Select a question to view, edit or move it.</p>
                 </div>
                 <button class="button button-primary" id="addQuestionButton" type="button" disabled>＋ Add</button>
             </div>
 
+            <div class="qna-question-order">
+                <span class="muted" id="qnaQuestionPosition">Question order</span>
+                <div class="qna-order-actions" role="group" aria-label="Move selected question">
+                    <button type="button" class="qna-order-button" id="qnaQuestionUp" aria-label="Move selected question up" title="Move question up" disabled><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+                    <button type="button" class="qna-order-button" id="qnaQuestionDown" aria-label="Move selected question down" title="Move question down" disabled><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                </div>
+            </div>
             <div class="question-list" id="questionList"></div>
 
             <div class="card-body muted">
@@ -203,7 +210,7 @@
     <div class="toast" id="toast" hidden role="status"></div>
 </div>
 
-<link href="~/app_page_css/app_page_questions_answers_css.css?v=20261107-qa2" rel="stylesheet" />
+<link href="~/app_page_css/app_page_questions_answers_css.css" rel="stylesheet" asp-append-version="true" />
 <link href="~/app_css/app_inventory_pagination.css" rel="stylesheet" asp-append-version="true" />
 <script src="~/app_js/app_inventory_pagination.js" asp-append-version="true"></script>
 <script src="~/app_page_js/app_page_questions_answers_js.js" asp-append-version="true"></script>
@@ -211,6 +218,7 @@
                     
 <link href="~/app_page_css/app_widget_selector_unified.css" rel="stylesheet" asp-append-version="true" />
 <script src="~/app_page_js/app_widget_selector_unified.js" asp-append-version="true"></script>
+
 
 
 

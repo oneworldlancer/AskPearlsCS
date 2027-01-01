@@ -66,6 +66,9 @@ public sealed class WidgetProxyController : Controller
     [HttpPut("Api/widgets/{publicKey}/draft/questions")]
     public Task<IActionResult> SaveQuestionDraft(string publicKey, CancellationToken ct) => Forward(HttpMethod.Put, KeyPath(publicKey, "draft/questions"), ct);
 
+    [HttpPut("Api/widgets/{publicKey}/draft/questions/order")]
+    public Task<IActionResult> ReorderQuestionDraft(string publicKey, CancellationToken ct) => Forward(HttpMethod.Put, KeyPath(publicKey, "draft/questions/order"), ct);
+
     [HttpGet("Api/widgets/{publicKey}/draft/recommendations")]
     public Task<IActionResult> GetRecommendationDraft(string publicKey, CancellationToken ct) => Forward(HttpMethod.Get, KeyPath(publicKey, "draft/recommendations"), ct);
 
@@ -188,3 +191,4 @@ public sealed class WidgetProxyController : Controller
         }
     }
 }
+

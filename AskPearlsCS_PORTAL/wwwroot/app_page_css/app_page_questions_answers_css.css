@@ -1127,3 +1127,52 @@ body[data-bs-theme="dark"] .qna-page .preview-option {
         top: 10px;
     }
 }
+
+
+
+/* Draft ordering controls: use page theme tokens in both themes. */
+.qna-page .qna-question-order {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+}
+.qna-page .qna-order-actions {
+    display: flex;
+    gap: 4px;
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+}
+.qna-page .qna-order-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    line-height: 1;
+}
+.qna-page .qna-order-button:not(:disabled):hover {
+    background: var(--surface-2);
+    border-color: var(--primary);
+    color: var(--primary);
+}
+.qna-page .qna-order-button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+.qna-page .qna-order-button:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+}
+.qna-page .option-display > span:first-child { flex: 0 0 20px; }
+.qna-page .qna-option-label { flex: 1 1 90px; min-width: 0; overflow-wrap: anywhere; }
+.qna-page .option-display { flex-wrap: wrap; }

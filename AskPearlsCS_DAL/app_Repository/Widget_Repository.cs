@@ -1197,6 +1197,77 @@ public class Widget_Repository : IWidget_Repository
         var now = DateTime.UtcNow;
         var oldQuestions = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionLists.Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widget.WidgetTokenId && x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsVisible == true).ToListAsync();
         var oldAnswers = await _dbContext.AskpearlsPortalUserWebsiteWidgetQuestionAnswerLists.Where(x => x.OwnerUserTokenId == ownerUserTokenId && x.WidgetPublicKey == publicKey && x.WidgetTokenId == widget.WidgetTokenId && x.WidgetVersionTokenId == draft.WidgetVersionTokenId && x.IsVisible == true).ToListAsync();
+        // Order-only requests must never recreate rows or clear draft scores.
+        if (request!.ReorderOnly)
+        {
+            var activeQuestions = oldQuestions.Where(x => x.IsActive == true).ToList();
+            var activeAnswers = oldAnswers.Where(x => x.IsActive == true).ToList();
+            var orderedQuestions = new List<AskpearlsPortalUserWebsiteWidgetQuestionList>();
+            var orderedAnswers = new List<List<AskpearlsPortalUserWebsiteWidgetQuestionAnswerList>>();
+
+            WidgetOperationResult StaleOrder() => Conflict(new
+            {
+                success = false,
+                message = "Questions or answers changed since loading. Reload the widget and try moving again."
+            });
+
+            if (activeQuestions.Count != request.Questions.Count ||
+                activeQuestions.Any(q => string.IsNullOrWhiteSpace(q.WidgetQuestionKey)) ||
+                activeQuestions.Select(q => q.WidgetQuestionKey).Distinct(StringComparer.OrdinalIgnoreCase).Count() != activeQuestions.Count)
+                return StaleOrder();
+
+            // Validate the complete permutation before changing any tracked row.
+            foreach (var item in request.Questions)
+            {
+                var question = activeQuestions.SingleOrDefault(q => q.WidgetQuestionKey == item.Key);
+                if (question is null ||
+                    (question.WidgetQuestionText ?? question.WidgetQuestionTitle ?? string.Empty) != item.Text ||
+                    (question.WidgetQuestionDescription ?? string.Empty) != (item.Helper ?? string.Empty) ||
+                    ReadRequired(question.WidgetConfigurationJson) != item.Required)
+                    return StaleOrder();
+
+                var rows = activeAnswers.Where(a => a.WidgetQuestionTokenId == question.WidgetQuestionTokenId).ToList();
+                if (rows.Count != item.Options.Count ||
+                    rows.Select(a => a.WidgetAnswerText ?? a.WidgetAnswerTitle ?? string.Empty).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Count)
+                    return StaleOrder();
+
+                var ordered = new List<AskpearlsPortalUserWebsiteWidgetQuestionAnswerList>();
+                foreach (var option in item.Options)
+                {
+                    var row = rows.SingleOrDefault(a => (a.WidgetAnswerText ?? a.WidgetAnswerTitle ?? string.Empty) == option);
+                    if (row is null) return StaleOrder();
+                    ordered.Add(row);
+                }
+                orderedQuestions.Add(question);
+                orderedAnswers.Add(ordered);
+            }
+            if (orderedAnswers.Sum(a => a.Count) != activeAnswers.Count)
+                return StaleOrder();
+
+            for (int i = 0; i < orderedQuestions.Count; i++)
+            {
+                var question = orderedQuestions[i];
+                if (question.WidgetQuestionSortOrder != i + 1)
+                {
+                    question.WidgetQuestionSortOrder = i + 1;
+                    question.UpdatedAtUtc = now;
+                }
+                for (int j = 0; j < orderedAnswers[i].Count; j++)
+                {
+                    var answer = orderedAnswers[i][j];
+                    if (answer.WidgetAnswerSortOrder != j + 1)
+                    {
+                        answer.WidgetAnswerSortOrder = j + 1;
+                        answer.UpdatedAtUtc = now;
+                    }
+                }
+            }
+            draft.UpdatedAtUtc = now;
+            await _dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return Ok(new { success = true, status = "draft", versionNumber = draft.WidgetVersionNumber, questionCount = orderedQuestions.Count, reorderOnly = true });
+        }
+
         foreach (var row in oldQuestions) { row.IsActive = false; row.IsVisible = false; row.UpdatedAtUtc = now; }
         foreach (var row in oldAnswers) { row.IsActive = false; row.IsVisible = false; row.UpdatedAtUtc = now; }
         draft.UpdatedAtUtc = now;
@@ -1868,4 +1939,5 @@ public class Widget_Repository : IWidget_Repository
 
 
 }
+
 

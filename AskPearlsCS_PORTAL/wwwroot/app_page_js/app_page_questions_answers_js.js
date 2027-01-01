@@ -118,6 +118,7 @@
 
         $("editQuestionButton").disabled =
             !enabled || !selectedQuestion();
+        updateOrderControls();
     }
 
     function resetSelection () {
@@ -362,7 +363,7 @@
                     "draft-questions route is not available yet, " +
                     "so draft-only changes cannot load or save."
                     : questions.length
-                        ? "Questions loaded from the saved draft. Changes are saved when you submit the question popup."
+                        ? "Questions loaded from the saved draft. Moving items saves their order immediately. Other edits are saved in the question popup."
                         : "No questions exist yet. Add your first question to save it to the draft.",
                 usedPublishedFallback
             );
@@ -593,6 +594,7 @@
         });
 
         const question = selectedQuestion();
+        updateOrderControls();
 
         $("editQuestionButton").disabled =
             !question ||
@@ -644,9 +646,13 @@
                 </div>
 
                 ${ question.options.map((option, index) => `
-                    <div class="option-display">
+                    <div class="option-display" data-answer-index="${ index }">
                         <span>${ index + 1 }</span>
-                        <span>${ escapeHtml(option) }</span>
+                        <span class="qna-option-label">${ escapeHtml(option) }</span>
+                        <div class="qna-order-actions" role="group" aria-label="Move answer ${ index + 1 }">
+                            <button type="button" class="qna-order-button" data-move-answer="-1" data-index="${ index }" aria-label="Move answer ${ index + 1 } up" title="Move answer up"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+                            <button type="button" class="qna-order-button" data-move-answer="1" data-index="${ index }" aria-label="Move answer ${ index + 1 } down" title="Move answer down"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                        </div>
                     </div>
                 `).join("") }
             </div>
@@ -654,7 +660,89 @@
 
         const optionsField = $("questionOverview").querySelector(".field:has(> .option-display)");
         window.AskPearlsListPager?.sync(optionsField, {rows: ":scope > .option-display", label: "Answers"});
+        updateOrderControls();
         renderPreview(question);
+    }
+
+    function canMove () {
+        return Boolean(currentWidget()) && questionsLoaded && draftQuestionsRouteAvailable && !savingQuestion;
+    }
+
+    function updateOrderControls () {
+        const index = questions.findIndex(q => q.id === selectedId);
+        const enabled = canMove();
+        $("qnaQuestionPosition").textContent = index < 0 ? "Question order" : "Question " + (index + 1) + " of " + questions.length;
+        $("qnaQuestionUp").disabled = !enabled || index <= 0;
+        $("qnaQuestionDown").disabled = !enabled || index < 0 || index >= questions.length - 1;
+        const count = selectedQuestion()?.options.length || 0;
+        $("questionOverview").querySelectorAll("[data-move-answer]").forEach(button => {
+            const next = Number(button.dataset.index) + Number(button.dataset.moveAnswer);
+            button.disabled = !enabled || next < 0 || next >= count;
+        });
+    }
+
+    async function moveItem (type, index, direction) {
+        if (!canMove() || ![-1, 1].includes(direction)) return;
+        const question = selectedQuestion();
+        if (!question) return;
+        const candidate = questions.map(q => ({ ...q, options: [...q.options] }));
+        const questionIndex = candidate.findIndex(q => q.id === selectedId);
+        const items = type === "question" ? candidate : candidate[questionIndex].options;
+        const from = type === "question" ? questionIndex : index;
+        const to = from + direction;
+        if (!Number.isInteger(from) || from < 0 || from >= items.length || to < 0 || to >= items.length) return;
+        [items[from], items[to]] = [items[to], items[from]];
+
+        const widget = currentWidget();
+        savingQuestion = true;
+        $("qnaWidgetSelect").disabled = true;
+        setEditorEnabled(false);
+        $("draftStatus").textContent = "Saving order…";
+        let saved = false;
+        try {
+            const result = await readApiResponse(await fetch(
+                apiBase + "/widgets/" + encodeURIComponent(widget.publicKey) + "/draft/questions/order",
+                {
+                    method: "PUT",
+                    headers: { ...apiHeaders(), "Content-Type": "application/json", "RequestVerificationToken": antiforgeryToken() },
+                    body: JSON.stringify({
+                        questions: candidate.map(q => ({ text: q.text, key: q.key, helper: q.helper, required: Boolean(q.required), options: q.options }))
+                    })
+                }
+            ));
+            if (result.reorderOnly !== true) throw new Error("The API did not confirm an order-only save. Reload before trying again.");
+            questions = candidate;
+            widget.hasDraft = true;
+            if (result.versionNumber != null) widget.draftVersionNumber = String(result.versionNumber);
+            updateSelectedWidgetVersion(widget);
+            $("draftStatus").textContent = "Saved draft";
+            $("qnaWidgetSummary").textContent = "Order saved to the draft. The live published version is unchanged.";
+            showApiMessage("Order saved. Existing answer keys, rules and scoring allocations are unchanged.");
+            showToast(type === "question" ? "Question moved." : "Answer moved.");
+            saved = true;
+        } catch (error) {
+            $("draftStatus").textContent = "Order save failed";
+            showApiMessage(error.message || "Could not save the order.", true);
+        } finally {
+            savingQuestion = false;
+            $("qnaWidgetSelect").disabled = !widgets.length;
+            setEditorEnabled(Boolean(currentWidget()) && questionsLoaded && draftQuestionsRouteAvailable);
+            if (saved) {
+                render();
+                if (type === "question") {
+                    window.AskPearlsListPager?.reveal($("questionList"), $("questionList").querySelector(".active"));
+                    const button = $(direction < 0 ? "qnaQuestionUp" : "qnaQuestionDown");
+                    (button.disabled ? $(direction < 0 ? "qnaQuestionDown" : "qnaQuestionUp") : button).focus();
+                } else {
+                    const row = $("questionOverview").querySelector(`[data-answer-index="${to}"]`);
+                    if (row) {
+                        window.AskPearlsListPager?.reveal(row.parentElement, row);
+                        const button = row.querySelector(`[data-move-answer="${direction}"]`);
+                        (button.disabled ? row.querySelector(`[data-move-answer="${-direction}"]`) : button).focus();
+                    }
+                }
+            }
+        }
     }
 
     // =====================================================
@@ -1109,9 +1197,17 @@
     // QUESTION SELECTION
     // =====================================================
 
+    $("qnaQuestionUp").addEventListener("click", () => moveItem("question", 0, -1));
+    $("qnaQuestionDown").addEventListener("click", () => moveItem("question", 0, 1));
+    $("questionOverview").addEventListener("click", event => {
+        const button = event.target.closest("[data-move-answer]");
+        if (button && !button.disabled) moveItem("answer", Number(button.dataset.index), Number(button.dataset.moveAnswer));
+    });
+
     $("questionList").addEventListener(
         "click",
         event => {
+            if (savingQuestion) return;
             const button = event.target.closest(
                 "[data-select-question]"
             );
@@ -1159,6 +1255,7 @@
     loadWidgets();
 
 })();
+
 
 
 
